@@ -214,12 +214,13 @@ export async function pdfFor(link: string, pdf: File | undefined, uploaded: bool
 export const defaultMode = (s?: { aldine_project?: string | null } | null): 'aldine' | 'link' => s && !s.aldine_project ? 'link' : 'aldine';
 
 // ---------- 研究单元 ----------
-export function SnapshotDialog({ unit, cur, told = false, uploaded = false, history, roster, me, period, onClose, onDone }: {
-  unit: { id: string; name: string; aldine_main?: string | null }; cur?: Snapshot; told?: boolean; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
+// from：从「更新到 Aldine 最新稿」进来的，直接停在 Aldine
+export function SnapshotDialog({ unit, cur, from, told = false, uploaded = false, history, roster, me, period, onClose, onDone }: {
+  unit: { id: string; name: string; aldine_main?: string | null }; cur?: Snapshot; from?: 'aldine'; told?: boolean; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
 }) {
   const [leaving, setLeaving] = useState(false);
   const latest = [...history].sort((a, b) => b.seq - a.seq)[0];
-  const [mode, setMode] = useState<'aldine' | 'link'>(() => !cur && unit.aldine_main ? 'aldine' : defaultMode(cur ?? latest));
+  const [mode, setMode] = useState<'aldine' | 'link'>(() => from ?? (!cur && unit.aldine_main ? 'aldine' : defaultMode(cur ?? latest)));
   const [note, setNote] = useState(cur?.note ?? '');
   const [authors, setAuthors] = useState<string[]>(() => cur?.authors.map((a) => a.id) ?? [me.id]);
   const [link, setLink] = useState(cur && !cur.aldine_project ? cur.link : '');

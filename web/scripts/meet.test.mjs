@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const load = async (p) => { const out = await build({ entryPoints: [at(p)], bundle: true, write: false, format: 'esm', platform: 'neutral' }); return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`); };
-const { groupMeets, slidesOf, turn, timerAt, leftMs, normPos, mySpeak, reportsOf, clock, pitchNow, missed, keepZoom } = await load('../src/native/meet/model.ts');
+const { groupMeets, slidesOf, turn, timerAt, leftMs, normPos, mySpeak, reportsOf, clock, pitchNow, missed, keepZoom, updateState } = await load('../src/native/meet/model.ts');
 const { MAX_ZOOM, fitScale, scaleOf, viewAt, zoomAt, wideView, topOf, stepZoom, scrollOf, cleanView } = await load('../src/native/meet/zoom.ts');
 const { latestWriter, keepTrying, same } = await load('../src/native/meet/sync.ts');
 
@@ -149,3 +149,10 @@ test('取稿子：没取成的隔 3、8、20 秒再取，取到就停；离开�
   const d = await go(99); d.stop(); c.mock.timers.tick(60000); await settle(); assert.equal(d.n(), 1);
 });
 test('读回来的位置和自己写的是不是同一个：不看键的先后', () => { assert.ok(same({ a: 1, b: { c: 2, d: [1, 2] } }, { b: { d: [1, 2], c: 2 }, a: 1 })); assert.ok(!same({ a: 1 }, { a: 2 })); assert.ok(!same(null, { a: 1 })); });
+test('会前换新稿：能交这一期阶段稿的人才有；开着的会上用着、放的是幻灯、以前一期的写明原因', () => {
+  const s = { can_edit: true, in_meeting: false, period_start: '2026-12-21', owner_id: 'a', authors: [{ id: 'b' }] }, o = { me: 'a', period: '2026-12-21', slides: false };
+  assert.equal(updateState(s, o), 'ok'); assert.equal(updateState({ ...s, in_meeting: true }, o), 'busy'); assert.equal(updateState(s, { ...o, slides: true }), 'slides'); assert.equal(updateState(undefined, o), null);
+  assert.equal(updateState({ ...s, can_edit: false }, { ...o, me: 'host' }), null, '主持人没有');
+  const old = { ...s, can_edit: false, period_start: '2026-12-07' };
+  assert.deepEqual(['a', 'b', 'host'].map((me) => updateState(old, { ...o, me })), ['old', 'old', null]);
+});

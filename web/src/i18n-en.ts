@@ -12033,4 +12033,11 @@ export const EN: Record<string, string> = {
   "适应整页": "Fit page",
   "放大缩小": "Zoom",
   "稿子可以放大：放大时用稿子下面的加号、减号、「适应宽度」和「适应整页」，也可以按住 Ctrl 或 ⌘ 滚动、触控板或手机双指捏合，键盘用 +、-、0；放大以后按住拖动。主持人放大、移动，跟着的人看到同一块；自己放大的转到「自己翻」。同一份翻页保留倍数，换一份回到整页。稿子没取到会自己再取，也可以点「再取一次」；要先往下走的点「跳过这份」。": "Papers can be zoomed: use plus, minus, Fit width and Fit page below the paper, hold Ctrl or ⌘ and scroll, pinch on a trackpad or phone, or press +, - and 0; drag to move around once zoomed. When the host zooms or moves, people following see the same area; zooming yourself switches you to Browse. The zoom stays while turning pages of one paper and resets for the next. A paper that fails to load is fetched again automatically, or click Try again; to move on first, click Skip this one.",
+  "{0}月{1}日传的幻灯": "Slides uploaded {0}/{1}",
+  "{0}月{1}日交的稿": "Draft submitted {0}/{1}",
+  "更新到 Aldine 最新稿": "Update from Aldine",
+  "已换成新稿": "Now using the new draft",
+  "放的是另传的幻灯，换稿子不会换它": "Uploaded slides are shown; a new draft would not replace them",
+  "这是以前一期的稿，在这里不能更新": "This draft is from an earlier period and cannot be updated here",
+  "报告的稿子写明是哪天交的。会前要换成新稿的，本单元的人在这一页自己那一份上点「更新到 Aldine 最新稿」，用本人的 Aldine 登录编译、提交，已接收的报告不用再接收；会开着时不能换。以前一期交的稿在这里不能更新；另传了幻灯的，放的是幻灯。": "Each report shows when its draft was submitted. To switch to a newer draft before the meeting, members of the unit click Update from Aldine on their own report here; it compiles and submits with your own Aldine sign-in, and an accepted report does not need accepting again. Drafts cannot be replaced while the meeting is running. A draft from an earlier period cannot be updated here. If slides were uploaded, the slides are shown.",
 };

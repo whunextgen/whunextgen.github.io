@@ -1740,21 +1740,46 @@ async function driveRetire(env: Env, auth: Auth, token: string): Promise<string>
     return (await driveDelete(auth, token, 'file')) ? `已删除（挪不动：${feishuErrText(r)}）` : `没能挪走也没能删除：${feishuErrText(r)}`;
   } catch (e) { return `没能挪走：${(e as Error).message}`; }
 }
-// 从飞书取文件：限流时稍等再试
+// 从飞书取文件：限流时稍等再试；两分钟还没取完的算断了，不占着位置
 async function driveDownload(env: Env, token: string): Promise<ArrayBuffer> {
   const auth = await driveAuth(env);
   for (let i = 0; i < 3; i++) {
-    const r = await fetch(`${FEISHU_API}/drive/v1/files/${uenc(token)}/download`, { headers: auth });
-    if (r.ok && !(r.headers.get('content-type') ?? '').includes('application/json')) return r.arrayBuffer();
+    const r = await fetch(`${FEISHU_API}/drive/v1/files/${uenc(token)}/download`, { headers: auth, signal: AbortSignal.timeout(120000) });
+    if (r.ok && !(r.headers.get('content-type') ?? '').includes('application/json')) return wholeBody(r);
     const j = await r.json().catch(() => ({ code: r.status, msg: r.statusText })) as any;
     if ((r.status === 429 || RATE_LIMITED(j)) && i < 2) { await sleep(800 * (i + 1)); continue; }
     throw new DriveError(`取文件：${feishuErrText(j)}`);
   }
   throw new DriveError('取文件：飞书一直限流');
 }
-// 看文件的缓存：正则经 pages.dev 转到 workers.dev，Cloudflare 的 Cache API 在这里不起作用（0267 上线自检：第二次仍是 miss）。
-// 所以先放在 isolate 内存里：单个文件不超过 25MB 的留着，合计不超过 48MB，最久没看的先丢。接口层的放置区域固定，开会时同一份 PDF 基本落在同几个 isolate 上，
-// 加上同一份同时只取一次，30 个人翻同一份只从飞书取几次。Cache API 仍然先查（换到自己的域名后即起作用）
+// 收下整份：知道多大的直接写进一块内存，不先攒碎片再拼（拼的时候要占两份）；对不上长度的照旧拼
+export async function wholeBody(r: Response): Promise<ArrayBuffer> {
+  const len = Number(r.headers.get('content-length'));
+  if (!r.body || r.headers.get('content-encoding') || !(len > 0 && len <= FILE_ITEM_MAX)) return r.arrayBuffer();
+  const out = new Uint8Array(len), rd = r.body.getReader(); let at = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    if (at + value.byteLength > len) { await rd.cancel().catch(() => null); throw new DriveError('取文件：长度对不上'); }
+    out.set(value, at); at += value.byteLength;
+  }
+  if (at !== len) throw new DriveError('取文件：没有取完就断了');
+  return out.buffer;
+}
+// 同时最多办 n 件，其余排队
+export function gate(n: number) {
+  let free = n; const queue: (() => void)[] = [];
+  return async <T>(run: () => Promise<T>): Promise<T> => {
+    if (free > 0) free--; else await new Promise<void>((go) => queue.push(go));
+    try { return await run(); } finally { const next = queue.shift(); if (next) next(); else free++; }
+  };
+}
+// 看文件的缓存放在进程内存里。线上是 NAS 上的一个 Node 进程，全中心的人都经过它，同一份只从飞书取一次。
+// 单个留到 50MB（和上传上限一样，原来 25MB 以上的不留，晚到的人每位都重新取一遍），合计 150MB，放得下三份最大的，平常一场会的稿子（每份几 MB）全放得下；超了丢最久没看的。
+// 正在取的同时最多两份，再多排队。所以这里最多占 150 + 2 × 50 = 250MB，另加已经丢出缓存、还在往慢的连接上发的。
+// 退回 Cloudflare 时一个 isolate 只有 128MB，仍用原来的 48MB、25MB；那里另有 Cache API，先查它
+const MB = 1024 * 1024, ON_CF = !!(globalThis as { caches?: { default?: Cache } }).caches?.default;
+const FILE_ITEM_MAX = MATERIAL_MAX;
 export class ByteLru {
   private m = new Map<string, ArrayBuffer>();
   total = 0;
@@ -1769,7 +1794,8 @@ export class ByteLru {
   }
   get size() { return this.m.size; }
 }
-export const fileMemory = new ByteLru(48 * 1024 * 1024, 25 * 1024 * 1024);
+export const fileMemory = ON_CF ? new ByteLru(48 * MB, 25 * MB) : new ByteLru(150 * MB, FILE_ITEM_MAX);
+const fetching = gate(2);
 // 回给浏览器：按 1MB 一段从内存里拷出去，同一份缓存可以同时给很多人，不整份复制
 export function streamBytes(buf: ArrayBuffer, start = 0, end = buf.byteLength) {
   let off = start;
@@ -1788,7 +1814,7 @@ export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: 
   if (!buf) {
     let p = inflight.get(token);
     if (p) state = 'shared';   // 别人正在取同一份，等它
-    else { p = driveDownload(env, token); inflight.set(token, p); p.then(() => inflight.delete(token), () => inflight.delete(token)); }
+    else { p = fetching(() => driveDownload(env, token)); inflight.set(token, p); p.then(() => inflight.delete(token), () => inflight.delete(token)); }
     buf = await p;
     fileMemory.set(token, buf);
     if (cache && key && state === 'miss') {

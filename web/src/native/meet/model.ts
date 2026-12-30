@@ -28,6 +28,13 @@ export function groupMeets(rows: MeetRow[], today: string, only: Filter = 'all')
 export const reportsOf = (m: Pick<Meet, 'agenda'>) => (m.agenda ?? []).filter((x) => x.status === 'accepted' || x.status === 'closed');
 export const pendingOf = (m: Pick<Meet, 'agenda'>) => (m.agenda ?? []).filter((x) => x.status === 'pending');
 export const names = (roll: Meet['roll']) => (roll ?? []).map((x) => (typeof x === 'string' ? x : x.name));
+// 会前能不能把报告的稿子换成新的：null 是与本人无关，ok 能换，busy 正在开的会上用着，slides 放的是另传的幻灯，old 是以前一期的稿（交新稿会另成一份，这一份不变）
+type Draft = { can_edit: boolean; in_meeting?: boolean; period_start: string; owner_id: string | null; authors: { id: string }[] };
+export function updateState(s: Draft | undefined, o: { me: string; period: string; slides: boolean }): 'ok' | 'busy' | 'slides' | 'old' | null {
+  if (!s) return null;
+  if (!s.can_edit) return s.period_start.slice(0, 10) < o.period && (s.owner_id === o.me || s.authors.some((a) => a.id === o.me)) ? 'old' : null;
+  return s.in_meeting ? 'busy' : o.slides ? 'slides' : 'ok';
+}
 // 本人发言的那一份
 export function mySpeak(m: Pick<Meet, 'agenda' | 'my_speak'>, me: string) {
   const id = typeof m.my_speak === 'string' ? m.my_speak : m.my_speak?.pitch_id, xs = reportsOf(m);

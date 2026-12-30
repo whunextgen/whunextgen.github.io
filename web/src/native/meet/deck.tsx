@@ -3,7 +3,7 @@
 // 彩排（rehearse）：主持人开会以前自己过一遍，不写位置。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { getResult, rpc, uploadFile, useViews, view } from '../../api';
+import { getResult, rpc, uploadFile, useViews, view, type Me } from '../../api';
 import { usePoll } from '../../poll';
 import { t } from '../../i18n';
 import { SnapshotViewer, ViewerDialog, openPdf, type PdfDoc } from '../../pdfview';
@@ -12,6 +12,7 @@ import { Button, Group, notify, Segmented, Face, NavGroup, ListRow, Empty } from
 import { BackIcon, FullIcon, NextIcon } from '../icons';
 import { keepTrying, latestWriter, same as samePos } from './sync';
 import { useZoom } from './useZoom';
+import { UpdateDraft, verText } from './draft';
 
 export interface Material { pitch_id: string; name: string | null; uploaded_at: string | null; can_upload: boolean }
 
@@ -140,14 +141,15 @@ export const CodeCard = ({ m }: { m: Meet }) => <Group className="px-4 py-3 text
 
 // ---------- 研讨会 ----------
 // sorter：主持人调整报告顺序时，换下右边的报告列表
-export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet; me: string; mats: Material[]; rehearse?: boolean; extra?: ReactNode; sorter?: (now?: string) => ReactNode; onDone: () => void }) {
-  const reports = reportsOf(m), keys = slidesOf(reports);
+export function Deck({ m, me: who, mats, rehearse, extra, sorter, onDone }: { m: Meet; me: Me; mats: Material[]; rehearse?: boolean; extra?: ReactNode; sorter?: (now?: string) => ReactNode; onDone: () => void }) {
+  const me = who.id, reports = reportsOf(m), keys = slidesOf(reports);
   const d = useShared(m, rehearse, (to, was) => ({ ...to, timer: timerAt(was?.timer, to, Date.now()) })), { live, lead, shared, at } = d;
   const said = useRef(new Set<string>()), busy = useRef(false), last = useRef<Record<string, number>>({});
   const now = useNow();
   const pos = keys.includes(at.key) ? at : { key: 'signin' };
   const [kind, pid] = pos.key.split(':'), r = reports.find((x) => x.pitch_id === pid);
   const { src, trying, slow, again } = useSource(kind === 'pages' ? r : undefined, r ? verOf(mats, r) : '-');
+  const mat = r && mats.find((x) => x.pitch_id === r.pitch_id);
   const pages = src?.kind === 'pdf' ? src.doc.numPages : null, page = Math.min(pos.page ?? 1, pages ?? Infinity);
 
   const zoom = useZoom({ doc: kind === 'pages' && src?.kind === 'pdf' ? src.doc : null, page, view: kind === 'pages' ? pos.view : undefined, drive: d.drive, onView: (v) => d.show({ key: pos.key, page, ...(v && { view: v }) }, true) });
@@ -194,7 +196,7 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
       <div className="min-w-0 flex-1 basis-56"><p className={cn('font-semibold', turnMe ? 'text-title' : 'text-sub text-brand')}>{turnMe ? t('轮到你发言') : t('你发言的稿子')}</p><p className={turnMe ? 'text-body' : 'text-title font-semibold'}>{mine.title}</p>{!turnMe && <p className="text-sub text-muted-foreground">{t('第 {0} 份 · {1}', { 0: reports.indexOf(mine) + 1, 1: mine.reporter })}</p>}</div><ReadPaper r={mine} /></section>}
     <div className={cn('grid gap-x-6 gap-y-4', side && 'lg:grid-cols-[minmax(0,1fr)_260px]')}>
       <DeckFrame d={d} pos={here} zoom={zoom} bare={kind !== 'pages'} title={r ? r.title : t('签到')} extra={!side && extra} end={end} step={step} count={kind === 'pages' && pages ? `${page} / ${pages}` : ''}
-        sub={r ? [t('第 {0} 份，共 {1} 份', { 0: reports.indexOf(r) + 1, 1: reports.length }), r.reporter, kind === 'queries' ? t('讨论') : t('报告')].join(' · ') : t('{0} 份报告', { 0: reports.length })}
+        sub={r ? [t('第 {0} 份，共 {1} 份', { 0: reports.indexOf(r) + 1, 1: reports.length }), r.reporter, kind === 'queries' ? t('讨论') : verText(r, mat)].filter(Boolean).join(' · ') : t('{0} 份报告', { 0: reports.length })}
         timer={left != null && <span role="timer" data-stage="" data-over={left < 0 ? '' : undefined} className={cn('shrink-0 text-title font-semibold tabular-nums', left < 0 && 'text-brand')}>{left < 0 ? t('超出 {0}', { 0: clock(left) }) : clock(left)}</span>}>{body}</DeckFrame>
       <aside className={cn('min-w-0', !side && 'md:hidden')}>
         {extra && <div className="mb-3 flex flex-wrap gap-2">{extra}</div>}
@@ -204,7 +206,8 @@ export function Deck({ m, me, mats, rehearse, extra, sorter, onDone }: { m: Meet
             icon={<span className="w-4 shrink-0 self-start text-center text-sub leading-6 text-muted-foreground tabular-nums">{i + 1}</span>} title={x.title} sub={x.reporter} foot={<>
               {!!x.speakers?.length && <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-small">{x.speakers.map((s) => <span key={s.id} className="inline-flex items-center gap-1">{s.avatar && <Face who={s} className="size-5" />}{s.name}</span>)}</span>}
               {left.length > 0 && <span data-missed className="mt-1 block text-small font-semibold text-brand">{t('还没发言：{0}', { 0: left.map((s) => s.name).join(t('、')) })}</span>}</>} />); })}</NavGroup>)}
-        {r && <div className="mt-3 flex flex-wrap gap-2"><ReadPaper r={r} page={kind === 'pages' ? page : undefined} /><Attach r={r} mat={mats.find((x) => x.pitch_id === r.pitch_id)} onDone={onDone} /></div>}
+        {r && <div className="mt-3 flex flex-wrap items-center gap-2"><ReadPaper r={r} page={kind === 'pages' ? page : undefined} /><Attach r={r} mat={mat} onDone={onDone} />{rehearse && <UpdateDraft key={r.pitch_id} r={r} mat={mat} me={who} onDone={onDone} />}
+          <span className="text-small text-muted-foreground md:hidden">{verText(r, mat)}</span></div>}
       </aside>
     </div>
     </div>

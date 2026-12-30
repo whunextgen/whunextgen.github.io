@@ -104,5 +104,23 @@ eq([(await pitch(p1)).link, (await pitch(p2)).kept.note], [L(1), '第四版'], '
 await call(A, 'select 1');
 await q('delete from snapshot_pitch where id = $1', [p1]);
 eq((await q("select 1 from snapshot_pdf_retire where file_token = 'DemoTokenV1'")).length, 1, '报告没了，当时的 PDF 才挪走');
+
+// ---------- 六、已接收的报告换成 Aldine 最新稿（会议页「更新到 Aldine 最新稿」）----------
+await q('update snapshot_pdf set status = $2, file_token = $3 where snapshot_id = $1', [sid, 'done', 'DemoTokenV5']);
+const S3 = await sess('2026-12-06');
+const p3 = await val(B, 'select apply_submit($1,$2)', [S3, sid]);
+await call(O, "select decide_pitch($1,true,null,'oral')", [p3]);
+const ofAgenda = async (id) => (await val(C, 'select meeting_agenda($1)', [S3])).find((x) => x.pitch_id === id);
+const v1 = (await ofAgenda(p3)).version_at, ald = (u, file, c) => val(u, 'select save_aldine_snapshot($1,$2,$3,$4,$5,$6,$7)', [U, 'demoald1', c.repeat(40), file, 1000, null, [u]]);
+now = '2026-12-04T12:00:00+08';
+assert.equal((await ald(C, 'DemoTokenA1', 'a')).id, sid); n++;
+eq([await pdfOf(p3), (await ofAgenda(p3)).status, (await ofAgenda(p3)).version_at !== v1], ['DemoTokenA1', 'accepted', true], '接收过的报告直接换成新稿，不用再接收；交稿时间跟着变');
+await raises(/只有研究单元的负责人和名单里的人/, () => ald(O, 'DemoTokenO1', 'b'));   // 主持人不能替别人换
+// 过了这一期：再交是新的一份，原来的报告不变
+await q('update meeting_session set held_on = $2, starts_at = $3 where id = $1', [S3, '2026-12-08', '2026-12-08T20:00:00+08']);
+at('2026-12-07');
+eq((await call(A, 'select can_edit from api.snapshot where id = $1', [sid]))[0].can_edit, false, '以前一期的不能改');
+const sid2 = (await ald(A, 'DemoTokenA2', 'c')).id;
+eq([sid2 === sid, await pdfOf(p3), await pdfOf(sid2)], [false, 'DemoTokenA1', 'DemoTokenA2'], '另成一份，已接收的报告仍放以前一期的稿');
 console.log(`draft-after-report: ${n} ok`);
 process.exit(0);
