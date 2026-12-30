@@ -223,7 +223,7 @@ for (const l of ['评审', '各轮投稿', '成果等级']) { assert.ok(inOne.in
 assert.ok(inOne.includes('<ArrUnit ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('投稿申请')"), '研究单元页有「投稿申请」'); n++;
 assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走原来的办理'); n++;
 assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
-assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;
+assert.ok(inOne.includes('`#/parallel-report/from/${sent!.id}`') && outcome.includes('#/parallel-report'), '平行投稿报备从投稿点和成果页进'); n++;
 assert.equal(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'test/promotion.test.mjs'], { encoding: 'utf8' }).trim(), '', '组内宣传的代码不动'); n++;
 for (const f of ['web/src/native/paper/PaperPage.tsx', 'web/src/pages/ParallelReport.tsx', 'web/src/milestones.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('href="#/outcome"'), `${f} 链到成果`); n++; }
 
