@@ -212,8 +212,8 @@ export async function pdfFor(link: string, pdf: File | undefined, uploaded: bool
 export const defaultMode = (s?: { aldine_project?: string | null } | null): 'aldine' | 'link' => s && !s.aldine_project ? 'link' : 'aldine';
 
 // ---------- 研究单元 ----------
-export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, me, period, onClose, onDone }: {
-  unit: { id: string; name: string; aldine_main?: string | null }; cur?: Snapshot; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
+export function SnapshotDialog({ unit, cur, told = false, uploaded = false, history, roster, me, period, onClose, onDone }: {
+  unit: { id: string; name: string; aldine_main?: string | null }; cur?: Snapshot; told?: boolean; uploaded?: boolean; history: Snapshot[]; roster: [string, string][]; me: Me; period: string; onClose: () => void; onDone: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -268,6 +268,7 @@ export function SnapshotDialog({ unit, cur, uploaded = false, history, roster, m
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <h3>{title}</h3>
         <div className="hint">{t('{0}。整篇都在，理、据、体、用四问都有回答。勾选本期在稿件里有改动的成员（日常任务按此判定）。{1}不打分。', { 0: explain('snapshot'), 1: word('snapshot') })}</div>
+        {told && <div className="hint">{t('这份稿报告过。现在改的是下一场用的稿，报告时的那一份原样留着。')}</div>}
         <SourceTabs mode={mode} setMode={(m) => { setMode(m); setErr(null); }} />
         {mode === 'aldine' ? <><AldinePicker pick={pick} setPick={setPick} history={history} period={period} roster={roster} me={me.id} onAuthors={onAuthors} />
             {pick && head && <HeadConfirm head={head} period={period} ok={headOk} setOk={setHeadOk} />}</>

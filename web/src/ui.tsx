@@ -130,7 +130,8 @@ export function Loading({ error }: { error?: Error }) {
 }
 
 // 一个带若干输入项的确认框，用于批准以外需要补充信息的操作
-export interface Field { name: string; label: string; type?: 'text' | 'password' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area' | 'radio'; value?: string; required?: boolean; options?: [string, string][] }
+export interface Field { name: string; label: string; type?: 'text' | 'password' | 'date' | 'time' | 'number' | 'month' | 'check' | 'multi' | 'area' | 'radio'; value?: string; required?: boolean; options?: [string, string][];
+  render?: (value: string, set: (v: string) => void) => ReactNode }   // render：自己画的一项（如附件）
 // className：首页任务面板在窄屏上把它显示成从底部弹出的面板（sheet）
 // extra：跟着填写内容变化的提示（如研究单元名字的命名规矩），放在输入项下面
 export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), danger, onSubmit, onClose, className, extra }: {
@@ -154,7 +155,7 @@ export function ActionDialog({ title, hint, fields, submitLabel = t('确认'), d
       }}>
         <h3>{title}</h3>
         {hint && <div className="hint">{hint}</div>}
-        {fields.map((f) => f.type === 'check' ? (
+        {fields.map((f) => f.render ? <div key={f.name}>{f.render(values[f.name] ?? '', (v) => setValues((o) => ({ ...o, [f.name]: v })))}</div> : f.type === 'check' ? (
           <label key={f.name} className="field check">
             <input type="checkbox" checked={values[f.name] === 'true'} onChange={(e) => setValues({ ...values, [f.name]: String(e.target.checked) })} /><span>{f.label}</span>
           </label>

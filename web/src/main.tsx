@@ -138,7 +138,7 @@ export function routeInfo(route: string, s: ShellState) {
   // 研究单元主页（/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址。
   // 编号写 mine 的（旧 #/biweekly 换来，通知卡片也用）由页面换成本人的研究单元：一个的直接进，多个的到研究目录「我参与的」
   const unitR = route.match(/^\/unit\/([0-9a-f-]{36}|mine)(?:\/([a-z]+)(?:\/[a-z0-9-]+)?)?$/);
-  const snapId = route.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
+  const snapId = path.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
   const semCode = route.match(/^\/seminar\/(cog|med|fin|hum)$/)?.[1];
@@ -193,7 +193,7 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
   const page: ReactNode = liveId ? <LivePage id={liveId} me={me} />
     : rehearseId ? <RehearsalPage id={rehearseId} />
     : motionId ? <MotionPage id={motionId} me={me} />
-    : snapId ? <SnapshotPage id={snapId} />
+    : snapId ? <SnapshotPage id={snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />
     : queryId ? <QueryPage id={queryId} />
     : asmId ? <AssessmentPage id={asmId} />
     : semCode ? <SeminarPage code={semCode} />

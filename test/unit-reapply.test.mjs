@@ -8,9 +8,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const db = new PGlite();
-for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
-const M = readFileSync('supabase/migrations/0778_unit_reapply.sql', 'utf8');
-await db.exec(M); await db.exec(M);   // 十
+for (const f of readdirSync('supabase/migrations').sort()) {
+  const s = readFileSync('supabase/migrations/' + f, 'utf8');
+  await db.exec(s); if (f.startsWith('0778_')) await db.exec(s);   // 十：在它自己的位置上重跑，后面的迁移会给视图加列
+}
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 let n = 0;

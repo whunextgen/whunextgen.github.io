@@ -4,7 +4,7 @@ import { bjDate } from '../../bjdate';
 export type Kind = 'seminar' | 'lecture' | 'finance' | 'dmeet' | 'interview';
 export type State = 'next' | 'live' | 'past' | 'cancelled';
 export interface Speaker { id: string; name: string; avatar?: string | null; spoke?: boolean }
-export interface Report { pitch_id: string; snapshot_id: string; unit_code: string; title: string; reporter: string; talk: number; status: 'pending' | 'accepted' | 'declined' | 'closed'; speakers: Speaker[] | null; discuss: number | null }
+export interface Report { pitch_id: string; snapshot_id: string; version_at?: string; unit_code: string; title: string; reporter: string; talk: number; status: 'pending' | 'accepted' | 'declined' | 'closed'; speakers: Speaker[] | null; discuss: number | null }
 export interface MeetRow { id: string; kind: Kind; title: string; starts_at: string; minutes: number | null; state: State; host: string | null; reports: number | null; signed: number | null;
   minutes_ready: boolean; recording: string | null; href: string | null; can_run: boolean }
 export interface MeetNote { pitch_id: string; body: string; speaker: string | null }

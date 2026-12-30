@@ -5,6 +5,7 @@ import { ActionDialog, Badge, Empty, Loading, can, day, money, num, pct, today, 
 import { t, tn } from '../i18n';
 import { unitHref } from '../unitBasics';
 import { UnitNameHint } from '../unitName';
+import { FileLinks, FilesInput, filesArg, filesValue } from '../unitFiles';
 import { topicHref, yearHref } from '../nav';
 
 export interface Act { title: string; hint?: ReactNode; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown>; extra?: (v: Record<string, string>) => ReactNode }
@@ -132,15 +133,17 @@ export function unitApplyActs(me: Me, people: PeoplePick[], hosts: Project[]) {
       { name: 'note', label: t('说明（研究内容，拟使用的经费和资源）'), type: 'area', value: u?.apply_note ?? '' },
       { name: 'members', label: t('拟加入的成员（选填，成立后可再调整）'), type: 'multi', required: false, value: (u?.member_ids ?? '').split(',').filter((id) => people.some((x) => x.id === id)).join(','),   // 停用的账号选不掉，不带进来
         options: people.filter((x) => x.id !== me.id).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, x.name]) },
+      { name: 'files', label: t('附件'), required: false, value: filesValue(u?.files ?? []), render: (value, set) => <FilesInput value={value} set={set} /> },
       // 毕业论文研究单元（0614）：新申请可直接标记，每人一个；已有标记的在研究单元主页基本项里改
       ...(u ? [] : [{ name: 'thesis', label: t('作为本人的毕业论文研究单元（在读硕士、博士研究生每人一个，不受两个研究单元上限的限制；硕士研究生标记的，所挂课题的负责人自动加入名单）'), type: 'check', required: false, value: 'false' } as Field])],
     run: async (v) => {
+      const files = filesArg(v.files);
       // 毕业论文研究单元（0656）：新申请走 propose_thesis_unit，不受两个研究单元上限的限制，提交后即标记
       if (!u && v.thesis === 'true') {
-        await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
+        await rpc('propose_thesis_unit', { parent: v.parent, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null, files });
         return;
       }
-      await rpc('propose_unit', { id: u?.id ?? null, parent: v.parent || u?.parent_id, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null });
+      await rpc('propose_unit', { id: u?.id ?? null, parent: v.parent || u?.parent_id, name: v.name, meeting_on: null, minutes_on: null, note: v.note, members: v.members || null, files });
     },
     extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={u ? u.thesis : v.thesis === 'true'} /> });
   const withdraw = (u: UnitApply): Act => ({ title: t('撤回申请：{name}', { name: u.name }), label: t('撤回'), danger: true, fields: [], hint: t('撤回后该申请删除。'), run: () => rpc('withdraw_unit', { unit: u.id }) });
@@ -173,7 +176,7 @@ export function UnitApplyCard({ me, onChange, focus }: { me: Me; onChange?: () =
             <tr key={u.id} id={`unit-apply-${u.id}`} className={focus === u.id ? 'hl' : undefined}><td className="wrap">{u.proposed ? u.name : <a href={unitHref(u.id)}>{u.name}</a>}<span className="sub2">{u.code}</span>{u.apply_note && (u.apply_note.length > 60
                   ? <details className="sub2 fold" style={{ marginLeft: 0 }}><summary>{u.apply_note.slice(0, 60)}{t('…（展开）')}</summary>{u.apply_note}</details>
                   : <div className="sub2" style={{ marginLeft: 0 }}>{u.apply_note}</div>)}
-                {u.member_names && <div className="sub2" style={{ marginLeft: 0 }}>{t('成员：')}{u.member_names}</div>}</td>
+                {u.member_names && <div className="sub2" style={{ marginLeft: 0 }}>{t('成员：')}{u.member_names}</div>}<FileLinks files={u.files} /></td>
               <td><a href={topicHref(u.parent_id, 'units')}>{u.parent_name}</a></td><td>{u.owner_name ?? '—'}</td>
               <td className="wrap">{!u.proposed ? <><Badge tone="ok">{t('已成立')}</Badge>{u.checked_by_name && <div className="sub2" style={{ marginLeft: 0 }}>{t('{0} 同意', { 0: u.checked_by_name })}</div>}</>
                 : u.return_note ? <><Badge tone="bad">{t('已退回')}</Badge><div className="sub2" style={{ marginLeft: 0 }}>{u.return_note}</div></>

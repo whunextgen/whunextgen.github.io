@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { rpc, type BiweeklyReport, type Me, type Project } from '../../api';
 import { day } from '../../ui';
 import { t } from '../../i18n';
-import { PITCH, periodOf, sessionOf, type Pitch, type Query, type Snapshot } from '../../iterate';
+import { IN_MEETING, PITCH, periodOf, sessionOf, type Pitch, type Query, type Snapshot } from '../../iterate';
 import type { UnitProgress } from '../../unitProgress';
 import { viewsInZhengze } from '../../pdfview';
 import { addDays } from '../../token';
@@ -41,7 +41,7 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
         <div className="flex flex-wrap gap-2">
           <Btn href={`#/snapshot/${cur.id}`}>{t('看稿子和批注')}</Btn>
           {!viewsInZhengze(cur) && <a className={buttonVariants({ variant: 'secondary' })} href={cur.link} target="_blank" rel="noreferrer">{t('打开原稿')}<ExternalLink aria-hidden /></a>}
-          {live && onRoster && canEditCur && <Btn onClick={() => onSnap(cur)}>{t('改阶段稿')}</Btn>}
+          {live && onRoster && canEditCur && <Btn onClick={() => onSnap(cur)}>{t('改阶段稿')}</Btn>}{live && onRoster && cur.in_meeting && <span className="self-center text-sub text-muted-foreground">{IN_MEETING}</span>}
           {live && onRoster && <Btn href="#/iterate">{t('申请报告')}</Btn>}
         </div>
       </div>}
