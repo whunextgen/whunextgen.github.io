@@ -792,7 +792,6 @@ export const EN: Record<string, string> = {
   "这份阶段稿还没有导出 PDF。": "This stage draft has not been exported to PDF yet. ",
   "正则读不到这份文档，请把分享设为组织内获得链接的人可阅读。": "Zhengze can't read this document. Set sharing to “Anyone in the organization with the link can view”. ",
   "阶段稿没能导出 PDF：{0}": "The stage draft could not be exported to PDF: {0}",
-  "阶段稿正在导出 PDF，几分钟后刷新。": "The stage draft is being exported to PDF; refresh in a few minutes. ",
   "打开稿件": "Open manuscript",
   "质疑": "Challenge",
   "已收到 {count} 条质疑，组织者正在整理": "{count} challenges received; the organizer is sorting them",
@@ -12023,4 +12022,15 @@ export const EN: Record<string, string> = {
   "分新增、调整、说明三段，逐条编号，只写成员用得到的。由正则发到协助群，一份只发一次。": "Three parts: added, changed, notes. Number each line and include only what members can use. Zhengze sends it to the assistants' group, once per release.",
   "换互审人：{0}": "Change the reciprocal reviewer: {0}",
   "全员群只收置顶通知和宣传；协助群收更新说明和要助理岗一起看的消息。列出的是正则所在的群，每小时更新一次；正则退出的群不再列出，在用的群退出时通知中心负责人。": "The all-members group receives only pinned notices and promotions; the assistants' group receives release notes and messages the assistants read together. The groups listed are the ones Zhengze is in, refreshed hourly. A group Zhengze has left is no longer listed; if it was in use, the Centre Director is told.",
+  // 会议投屏放大、取稿重试（1.20.36）
+  "取文件时断了": "The connection dropped while fetching the file",
+  "没有同步给大家，请再翻一次：{0}": "Not shared with the others. Turn the page again: {0}",
+  "再取一次": "Try again",
+  "跳过这份": "Skip this one",
+  "没取到，正在再取…": "Could not load it. Trying again…",
+  "阶段稿正在导出 PDF，几分钟后再取一次。": "The draft is being exported to PDF. Try again in a few minutes.",
+  "稿子，可以拖动": "Paper; drag to move around",
+  "适应整页": "Fit page",
+  "放大缩小": "Zoom",
+  "稿子可以放大：放大时用稿子下面的加号、减号、「适应宽度」和「适应整页」，也可以按住 Ctrl 或 ⌘ 滚动、触控板或手机双指捏合，键盘用 +、-、0；放大以后按住拖动。主持人放大、移动，跟着的人看到同一块；自己放大的转到「自己翻」。同一份翻页保留倍数，换一份回到整页。稿子没取到会自己再取，也可以点「再取一次」；要先往下走的点「跳过这份」。": "Papers can be zoomed: use plus, minus, Fit width and Fit page below the paper, hold Ctrl or ⌘ and scroll, pinch on a trackpad or phone, or press +, - and 0; drag to move around once zoomed. When the host zooms or moves, people following see the same area; zooming yourself switches you to Browse. The zoom stays while turning pages of one paper and resets for the next. A paper that fails to load is fetched again automatically, or click Try again; to move on first, click Skip this one.",
 };

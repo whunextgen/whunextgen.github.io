@@ -1,5 +1,6 @@
 // 会议（/meetings、/meeting/<编号>）的数据形状和纯逻辑：分组、页序、翻页、倒计时。视图 meeting_list、meeting_page
 import { bjDate } from '../../bjdate';
+import { cleanView, topOf, type View } from './zoom';
 
 export type Kind = 'seminar' | 'lecture' | 'finance' | 'dmeet' | 'interview';
 export type State = 'next' | 'live' | 'past' | 'cancelled';
@@ -38,11 +39,12 @@ export function mySpeak(m: Pick<Meet, 'agenda' | 'my_speak'>, me: string) {
 // 讨论页一次一个人：speaker 记是谁（不记第几个），名单变了不会换人；n 是当时排第几，只在这个人已经不在名单里时用来接着往下
 export interface Timer { pitch: string; at: number; talk?: number; who?: string }
 export interface At { id: string; name: string; n: number }
-export interface Pos { key: string; page?: number; speaker?: At | null; timer?: Timer | null }
+export interface Pos { key: string; page?: number; speaker?: At | null; timer?: Timer | null; view?: View }   // view：稿子放大着看哪一块，整页时没有
 export const slidesOf = (reports: Pick<Report, 'pitch_id'>[]) => ['signin', ...reports.flatMap((r) => [`pages:${r.pitch_id}`, `queries:${r.pitch_id}`])];
 // 发版时正开着的会，位置可能还停在旧幻灯的页上
-export function normPos(p: Pos): Pos {
-  const [k, id] = p.key.split(':');
+export function normPos({ view, ...p }: Pos): Pos {
+  const [k, id] = p.key.split(':'), v = k === 'pages' ? cleanView(view) : undefined;
+  if (v) return { ...p, view: v };
   if (k === 'signin' || k === 'pages' || k === 'queries' || k === 'fin') return p;   // fin：财务人事会的页（finSlides.ts）
   return { ...p, key: !id ? 'signin' : k === 'title' || k === 'prior' ? `pages:${id}` : `queries:${id}` };
 }
@@ -66,6 +68,8 @@ export function turn(reports: Pick<Report, 'pitch_id' | 'speakers'>[], pos: Pos,
   if (key === pos.key) return pos;
   return key.startsWith('pages:') ? { key, page: d === 1 ? 1 : last[key.slice(6)] ?? 1 } : speakAt(key, queue(key), d === 1 ? 0 : queue(key).length - 1);
 }
+// 同一份稿子里翻页，放大的倍数留着，从页首看起；换了一份就回到整页
+export const keepZoom = (from: Pos, to: Pos): Pos => (to.key === from.key && from.view && to.key.startsWith('pages:') ? { ...to, view: topOf(from.view) } : to);
 // 翻到一份的稿子开始算报告，讨论换一个人重新算；回头看同一份的稿子不重算
 export function timerAt(old: Timer | null | undefined, to: Pos, now: number): Timer | null {
   const [k, id] = to.key.split(':'), same = old?.pitch === id ? old : null, who = to.speaker?.id;
