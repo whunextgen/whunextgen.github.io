@@ -90,7 +90,8 @@ eq([(await at(A, '2027-03-10')).mode, (await at(A, '2027-03-11')).mode], ['onlin
 const before = await one('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_rank)::int c');
 // 0771 给 0770 的几张视图加了列，0770 不能在它之后重跑；这两份的重跑在 arr-register、arr-steps 里验
 // 0776 给 api.project 加了列，0757 同样不能在它之后重跑
-await run(db, files.filter((f) => f >= '0725' && f < '0770' && !f.startsWith('0757')));
+// 0788 给 0756 的视图加了列，0756 不能在它之后重跑；重跑在 card-settle-auto 里验
+await run(db, files.filter((f) => f >= '0725' && f < '0770' && !/^075[67]/.test(f)));
 eq(await one('select (select count(*) from person_school)::int a, (select count(*) from person_mode)::int b, (select count(*) from person_rank)::int c'), before, '再跑一遍不添不减');
 
 // ---------- 八、跟着状态和级别走 ----------
