@@ -2,16 +2,16 @@
 // 行里的按钮菜单画在别处（portal），点它不算点这一行。
 // 手机上换成列表，一行一项；列宽不够时，标了 wide 的列先收起；格子默认不折行，长文字的列标 main 或 wrap。
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonProps } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { go } from '../bridge';
 import { t } from '../i18n';
 import { useEntry } from './entry';
-import { Group } from './group';
-import { NavRow } from './list';
+import { SearchBox } from './field';
+import { Group, ListRow } from './group';
+import { NextIcon, SortDownIcon, SortUpIcon } from './icons';
 import { useCut } from './more';
 
 type Key = string | number | null | undefined;
@@ -33,12 +33,13 @@ export function sortRows<T>(rows: T[], cols: Col<T>[], order?: Order) {
 // 选了几行后，表上方那一行换成 PickBar。全站只有这一种勾选列
 export interface Pick { on: Set<string>; set: (v: Set<string>) => void; can?: (id: string) => boolean; name?: (id: string) => string; phone?: boolean }
 export function PickBar({ n, children, onClear }: { n: number; children?: ReactNode; onClear?: () => void }) {
-  return <div role="toolbar" aria-label={t('批量操作')} className="sticky top-15 z-10 flex min-h-9 flex-wrap items-center gap-2 rounded-xl bg-[var(--zz-fill)] py-1 pr-1.5 pl-3.5 text-sub backdrop-blur-xl">
-    <b className="font-semibold">{t('已选 {0} 项', { 0: n })}</b><span className="ml-auto flex flex-wrap items-center gap-2">{children}<Button type="button" variant="secondary" onClick={onClear}>{t('取消选择')}</Button></span></div>;
+  return <div role="toolbar" aria-label={t('批量操作')} className="sticky top-15 z-10 flex min-h-11 flex-wrap items-center gap-2 rounded-xl bg-fill py-2 pr-2 pl-4 text-sub backdrop-blur-xl">
+    <b className="font-semibold">{t('已选 {0} 项', { 0: n })}</b><span className="ml-auto flex flex-wrap items-center gap-2">{children}<Button onClick={onClear}>{t('取消选择')}</Button></span></div>;
 }
 // 分组：一行可以同时在几组里（一个人在两个单元）；组按给的顺序排，组内仍按列排序，first 的在最前。top 是上一层的标题，mark 写在这一组里主列的后面
 export interface GroupOf<T> { key: string; title: string; href?: string; note?: ReactNode; act?: ReactNode; top?: boolean; first?: (r: T) => boolean; mark?: (r: T) => string; rows: T[] }
-export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick, groups, page, onOrder }: {
+export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phoneRow, pick, groups, page, onOrder, focus }: {
+  focus?: string;   // 从别处点过来要指给人看的那一行，底色深一点；滚到它由调用方做（[data-id]）
   page?: number;   // 先列这么多行，下面「再显示」；排序仍按全部。不给就全列
   groups?: GroupOf<T>[]; onOrder?: (ids: string[]) => void;   // 排好的先后（全部行）变了就告诉调用方
   rows: T[]; cols: Col<T>[]; id: (r: T) => string; href?: (r: T) => string | undefined; label: string; initial?: Order;
@@ -57,48 +58,80 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
   const rest = pick && more ? sorted.slice(list.length).filter(can).map(id) : [], hidden = rest.filter((k) => pick!.on.has(k)).length;
   const parts = groups?.map((g) => { const has = new Set(g.rows.map(id)); const xs = list.filter((r) => has.has(id(r))); return { ...g, rows: g.first ? [...xs.filter(g.first), ...xs.filter((r) => !g.first!(r))] : xs }; });
   if (mobile && pick?.phone) return <><Group aria-label={label}>{list.map((r) => { const k = id(r), ok = able.includes(k), x = phone!(r); return (
-    <label key={k} className={cn('flex min-h-12 items-center gap-3 border-b border-[var(--zz-sep)] px-3.5 py-2 last:border-b-0', pick.on.has(k) && 'bg-[var(--zz-fill)]', !ok && 'opacity-50')}>
+    <label key={k} className={cn('flex min-h-12 items-center gap-3 border-b border-sep px-4 py-3 last:border-b-0', pick.on.has(k) && 'bg-fill', !ok && 'opacity-50')}>
       <Checkbox disabled={!ok} checked={pick.on.has(k)} onCheckedChange={(v) => toggle(k, v === true)} />
       <span className="min-w-0 flex-1"><span className="block text-body">{x.title}</span>{x.sub && <span className="block text-small text-muted-foreground">{x.sub}</span>}</span></label>); })}</Group>{more}</>;
   const face = (g: GroupOf<T>) => <>{g.href ? <a href={g.href} className="hover:text-brand hover:underline">{g.title}</a> : g.title}<span className="ml-2 text-small font-normal text-muted-foreground">{g.note}</span>{g.act && <span className="ml-3 font-normal">{g.act}</span>}</>;
   const marked = (g: GroupOf<T> | undefined, r: T, v: ReactNode) => (g?.mark?.(r) ? <span className="flex flex-wrap items-baseline gap-x-2">{v}<span className="text-small whitespace-nowrap text-muted-foreground">{g.mark(r)}</span></span> : v);
-  if (mobile && parts) return <div className="space-y-3">{parts.map((g) => <section key={g.key} className={cn(g.top && 'pt-3 first:pt-0')}>{g.top ? <h2 className="px-1 text-body font-semibold">{face(g)}</h2> : <h3 className="mb-1.5 px-1 text-sub font-medium">{face(g)}</h3>}
-    {g.rows.length > 0 && <Group className={cn(g.top && 'mt-1.5')}>{g.rows.map((r) => { const x = phone!(r, g.key); return <NavRow key={id(r)} {...x} title={marked(g, r, x.title)} href={href?.(r)} />; })}</Group>}</section>)}</div>;
-  if (mobile) return <><Group aria-label={label}>{list.map((r) => (phoneRow ? <div key={id(r)} className="border-b border-[var(--zz-sep)] last:border-b-0">{phoneRow(r)}</div> : <NavRow key={id(r)} {...phone!(r)} href={href?.(r)} />))}</Group>{more}</>;
+  if (mobile && parts) return <div className="space-y-4">{parts.map((g) => <section key={g.key} className={cn(g.top && 'pt-3 first:pt-0')}>{g.top ? <h2 className="px-1 text-body font-semibold">{face(g)}</h2> : <h3 className="mb-2 px-1 text-sub font-medium">{face(g)}</h3>}
+    {g.rows.length > 0 && <Group className={cn(g.top && 'mt-2')}>{g.rows.map((r) => { const x = phone!(r, g.key); return <ListRow key={id(r)} {...x} title={marked(g, r, x.title)} href={href?.(r)} />; })}</Group>}</section>)}</div>;
+  if (mobile) return <><Group aria-label={label}>{list.map((r) => (phoneRow ? <div key={id(r)} className="border-b border-sep last:border-b-0">{phoneRow(r)}</div> : <ListRow key={id(r)} data-id={id(r)} {...phone!(r)} href={href?.(r)} selected={focus === id(r) || undefined} />))}</Group>{more}</>;
   const arrows = !!href && rows.some((r) => href(r));
   const line = (r: T, g?: GroupOf<T>) => { const to = href?.(r); return (
-          <tr key={id(r)} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0', pick?.on.has(id(r)) && 'bg-[var(--zz-fill)]', to && 'cursor-pointer hover:bg-[var(--zz-fill)]')}
+          <tr key={id(r)} data-id={id(r)} className={cn('scroll-mt-20 border-b border-sep align-top last:border-b-0', (pick?.on.has(id(r)) || focus === id(r)) && 'bg-fill', to && 'cursor-pointer hover:bg-fill')}
             onClick={to ? (e) => { if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node) || (e.target as Element).closest('a, button, [data-pick]')) return; go(to); } : undefined}>
-            {pick && <td data-pick="" className="w-9 py-2.5 pl-3.5">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle after:absolute after:-inset-1 after:content-['']" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
+            {pick && <td data-pick="" className="w-10 py-3 pl-4">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle after:absolute after:-inset-2 after:content-['']" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
             {cols.map((c, i) => { const v = c.cell(r, g?.key); return (
-              <td key={c.key} className={cn('px-3 py-2.5 first:pl-3.5', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>
-                {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="-my-0.5 block py-0.5">{marked(g, r, v)}</a> : c.main ? marked(g, r, v) : v}</td>); })}
-            {arrows && <td className="w-8 pr-3 align-middle">{to && <ChevronRight aria-hidden className="ml-auto size-4 text-[var(--zz-label-3)]" />}</td>}
+              <td key={c.key} className={cn('px-3 py-3 first:pl-4', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>
+                {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="-my-1 block py-1">{marked(g, r, v)}</a> : c.main ? marked(g, r, v) : v}</td>); })}
+            {arrows && <td className="w-8 pr-3 align-middle">{to && <NextIcon aria-hidden className="ml-auto size-4 text-label-3" />}</td>}
           </tr>); };
   return (
     <div className="@container">
     {rest.length > 0 && picked > 0 && (hidden > 0 || picked === able.length) && <p role="status" data-pick-note="" className="mb-2 flex flex-wrap items-center gap-2 px-1 text-sub">
       {hidden === 0 ? t('选中的是列出来的 {0} 条，还有 {1} 条没列出来、没有选。', { 0: picked, 1: rest.length }) : t('共选中 {0} 条，其中 {1} 条没列出来。', { 0: picked + hidden, 1: hidden })}
-      {hidden < rest.length && picked === able.length && <Button type="button" size="sm" variant="secondary" onClick={() => pick!.set(new Set([...able, ...rest]))}>{t('选全部 {0} 条', { 0: able.length + rest.length })}</Button>}
-      {hidden > 0 && <Button type="button" size="sm" variant="secondary" onClick={() => pick!.set(new Set(able.filter((k) => pick!.on.has(k))))}>{t('只留列出来的')}</Button>}</p>}
+      {hidden < rest.length && picked === able.length && <Button size="sm" onClick={() => pick!.set(new Set([...able, ...rest]))}>{t('选全部 {0} 条', { 0: able.length + rest.length })}</Button>}
+      {hidden > 0 && <Button size="sm" onClick={() => pick!.set(new Set(able.filter((k) => pick!.on.has(k))))}>{t('只留列出来的')}</Button>}</p>}
     {rest.length > 0 && picked === 0 && hidden > 0 && <p role="status" className="mb-2 px-1 text-sub">{t('选中的 {0} 条都没列出来。', { 0: hidden })}</p>}
-    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]">
+    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-sep">
       <table className="w-full border-collapse text-left text-sub" aria-label={label}>
-        <thead><tr className="border-b border-[var(--zz-sep)]">
-          {pick && <th scope="col" className="w-9 py-2 pl-3.5"><Checkbox aria-label={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : t('全选')} title={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : undefined} className="align-middle after:absolute after:-inset-1 after:content-['']" checked={picked > 0 && picked === able.length ? true : picked > 0 ? 'indeterminate' : false} onCheckedChange={(v) => pick.set(new Set(v === true ? [...pick.on, ...able] : []))} /></th>}
+        <thead><tr className="border-b border-sep">
+          {pick && <th scope="col" className="w-10 py-2 pl-4"><Checkbox aria-label={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : t('全选')} title={rest.length > 0 ? t('全选列出来的 {0} 条', { 0: able.length }) : undefined} className="align-middle after:absolute after:-inset-2 after:content-['']" checked={picked > 0 && picked === able.length ? true : picked > 0 ? 'indeterminate' : false} onCheckedChange={(v) => pick.set(new Set(v === true ? [...pick.on, ...able] : []))} /></th>}
           {cols.map((c) => { const on = order?.[0] === c.key; return (
             <th key={c.key} scope="col" aria-sort={on ? (order![1] === 'asc' ? 'ascending' : 'descending') : undefined}
-              className={cn('text-small font-medium whitespace-nowrap text-muted-foreground', !c.sort && 'px-3 py-2 first:pl-3.5', c.sort && '[&:first-child>button]:pl-3.5', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && 'w-px')}>
+              className={cn('text-small font-medium whitespace-nowrap text-muted-foreground', !c.sort && 'px-3 py-2 first:pl-4', c.sort && '[&:first-child>button]:pl-4', c.right && 'text-right', c.wide && 'hidden @2xl:table-cell', !c.label && 'w-px')}>
               {c.sort ? <button type="button" onClick={() => setOrder([c.key, on && order![1] === 'asc' ? 'desc' : 'asc'])}
                 className={cn('flex w-full items-center gap-1 rounded px-3 py-2 hover:text-foreground', c.right && 'justify-end', on && 'text-foreground')}>
-                {c.label}{on && (order![1] === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}</button> : c.label}
+                {c.label}{on && (order![1] === 'asc' ? <SortUpIcon aria-hidden className="size-4" /> : <SortDownIcon aria-hidden className="size-4" />)}</button> : c.label}
             </th>); })}
           {arrows && <th className="w-8"><span className="sr-only">{t('打开')}</span></th>}
         </tr></thead>
-        {parts ? parts.map((g) => <tbody key={g.key} className="border-b border-[var(--zz-sep)] last:border-b-0">
-          <tr className={cn(g.rows.length > 0 && 'border-b border-[var(--zz-sep)]', g.top && 'bg-[var(--zz-fill)]')}><th scope="rowgroup" colSpan={cols.length + Number(!!pick) + Number(arrows)} className={cn('px-3.5 text-left', g.top ? 'py-2.5 text-body font-semibold' : 'pt-3.5 pb-1.5 text-sub font-medium')}>{face(g)}</th></tr>
+        {parts ? parts.map((g) => <tbody key={g.key} className="border-b border-sep last:border-b-0">
+          <tr className={cn(g.rows.length > 0 && 'border-b border-sep', g.top && 'bg-fill')}><th scope="rowgroup" colSpan={cols.length + Number(!!pick) + Number(arrows)} className={cn('px-4 text-left', g.top ? 'py-3 text-body font-semibold' : 'pt-4 pb-2 text-sub font-medium')}>{face(g)}</th></tr>
           {g.rows.map((r) => line(r, g))}</tbody>) : <tbody>{list.map((r) => line(r))}</tbody>}
       </table>
     </div>{more}</div>
+  );
+}
+
+// ---------- 简单的表 ----------
+// 不排序、行不能点的（汇总、核对、批量填写）：表头灰字，数字列右对齐。列多的在手机上横着滑
+export function Table({ head, rows, foot, className, align, label, on }: { head: ReactNode[]; rows: ReactNode[][]; foot?: ReactNode[]; className?: string; align?: ('l' | 'r')[]; label?: string; on?: (row: number) => boolean }) {
+  const a = (i: number) => (align?.[i] === 'r' ? 'text-right tabular-nums' : 'text-left');
+  return (
+    <div className={cn('overflow-x-auto rounded-xl bg-card ring-1 ring-sep', className)}>
+      <table aria-label={label} className="w-full border-collapse text-sub">
+        <thead><tr className="border-b border-sep text-small text-muted-foreground">{head.map((h, i) => <th key={i} scope="col" className={cn('px-3 py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', a(i))}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, j) => <tr key={j} className={cn('border-b border-sep last:border-b-0', on?.(j) && 'bg-fill')}>{r.map((c, i) => <td key={i} className={cn('px-3 py-3 align-middle first:pl-4 last:pr-4', a(i))}>{c}</td>)}</tr>)}</tbody>
+        {foot && <tfoot><tr className="border-t border-sep-2 font-semibold">{foot.map((c, i) => <td key={i} className={cn('px-3 py-3 first:pl-4 last:pr-4', a(i))}>{c}</td>)}</tr></tfoot>}
+      </table>
+    </div>
+  );
+}
+
+// ---------- 表里能改的一格 ----------
+// 点了就地改（EditCell、InPlace、人员名单的格子都用它）；占满整格，悬停和打开时有底色
+export const CellButton = ({ on, right, className, ...p }: { on?: boolean; right?: boolean } & ButtonProps) => <Button kind="bare" aria-haspopup="dialog" aria-expanded={on} {...p}
+  className={cn('-mx-2 -my-1 block min-h-7 w-[calc(100%+1rem)] rounded-md px-2 py-1 hover:bg-fill-2 focus-visible:bg-fill-2 max-md:min-h-11', right && 'text-right whitespace-nowrap tabular-nums', on && 'bg-fill-2', className)} />;
+
+// ---------- 表的上方：范围、搜索、筛选；选中几行后换成批量操作 ----------
+export function TableBar({ seg, search, children, picked = 0, batch, onClear }: { seg?: ReactNode; search?: { value: string; onChange: (v: string) => void; label: string }; children?: ReactNode; picked?: number; batch?: ReactNode; onClear?: () => void }) {
+  if (picked > 0) return <div className="mb-4"><PickBar n={picked} onClear={onClear}>{batch}</PickBar></div>;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      {seg}
+      {search && <SearchBox {...search} className="min-w-52 flex-1 max-md:basis-full" />}
+      {children}
+    </div>
   );
 }
