@@ -11,6 +11,7 @@ let n = 0;
 // ---------- 数据库：全部迁移，造数据 ----------
 const db = new PGlite();
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+await db.exec('drop trigger petty_closed on petty_cash');   // 备用金 0804 起取消；这里测的是以前的记录怎么走
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
 const as = async (uid, fn) => { await q("select set_config('app.uid',$1,false), set_config('app.role_cache','',false)", [uid ?? '']); await db.exec('set role app_api'); try { return await fn(); } finally { await db.exec('reset role'); } };

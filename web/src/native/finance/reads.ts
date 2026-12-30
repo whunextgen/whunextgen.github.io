@@ -31,7 +31,7 @@ export const FIN_ROUTES: FinRoute[] = [
   step('settings', v('budget_category', 'category_subject', 'subject', 'card'), 'pages/Desk.tsx'),
   { at: `${YEAR}$`, files: YEAR_FILES, first: YEAR_BASE, more: YEAR_BAR },
   // 单据
-  { at: '^/requests/petty(?:/.*)?$|^/petty/.+$', files: ['native/requests/Petty.tsx'], first: v('petty_cash', 'request', 'line_pick', 'project', 'project_tag') },
+  { at: '^/requests/petty(?:/.*)?$|^/petty/.+$', files: ['native/requests/Petty.tsx'], first: v('petty_cash', 'request') },
   { at: '^/requests/ask(?:/.*)?$', files: ['native/requests/Ask.tsx'], first: v('rule_lookup', 'reimb_ask', 'expense_type', 'card_pick') },
   { at: '^/requests/school(?:/.*)?$', files: ['native/finance/School.tsx'], first: [...v('request', 'card_pick', 'fund_event', 'procurement_event', 'card'), ['request_event', { kind: 'return' }]] },
   { at: `^/req(?:uests)?/${ID}$`, files: ['native/finance/Requests.tsx', 'objectEvents.tsx'],
