@@ -8,7 +8,7 @@ import { STAGE_TEXT } from '../../pages/Budget';
 import { BUDGET_STEPS, yearHref, topicHref } from '../../nav';
 import { qFY } from '../../token';
 import { day, money, num, pct, today } from '../../base';
-import { t } from '../../i18n';
+import { monthLabel, t } from '../../i18n';
 import { go } from '../../bridge';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -84,7 +84,7 @@ export function FinOverview({ me }: { me: Me }) {
       ]} />
       <div className="mt-8 grid gap-8 lg:grid-cols-2">
         <section className="min-w-0"><SectionHead note={t('近 6 个月，万元')}>{t('每月入账')}</SectionHead>
-          <Columns label={t('每月入账，万元')} empty={t('近 6 个月没有入账。')} items={months.map((m, i) => ({ key: m, label: t('{0} 月', { 0: Number(m.slice(5)) }), value: Math.max(0, paid[i]), text: wan(paid[i]), now: i === months.length - 1, href: `#/requests?f=done&m=${m}` }))} /></section>
+          <Columns label={t('每月入账，万元')} empty={t('近 6 个月没有入账。')} items={months.map((m, i) => ({ key: m, label: monthLabel(m), value: Math.max(0, paid[i]), text: wan(paid[i]), now: i === months.length - 1, href: `#/requests?f=done&m=${m}` }))} /></section>
         <section className="min-w-0"><SectionHead note={t('已用 / 核定')}>{t('各课题已用')}</SectionHead>
           <Rows label={t('各课题已用')} empty={t('{0} 年度预算还没有核定到课题。', { 0: fy })} items={topics.slice(0, 6).map(([id, v]) => ({ key: id, label: name(id), value: v.used, max: v.fixed, text: `${money(v.used)} / ${money(v.fixed)}`, href: topicHref(id, 'spend') }))} /></section>
         <section className="min-w-0">

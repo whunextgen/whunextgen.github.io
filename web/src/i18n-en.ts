@@ -11651,6 +11651,8 @@ export const EN: Record<string, string> = {
   "再补一句": "Add a line",
   "已提醒 {0}": "Reminded {0}",
   "{0} 的投稿要有至少一位合格作者，由这位作者担任互审人": "A {0} submission needs at least one eligible author, who serves as the reciprocal reviewer",
+  "合格作者": "Eligible author",
+  "至少要有一位，没有的不能通过": "At least one; without one the application cannot be approved",
   "没有合格作者的不能通过": "Cannot be approved without an eligible author",
   "请注明每位作者有没有审稿资格": "Mark whether each author is eligible to review",
   "还没填{0}": "{0} is missing",

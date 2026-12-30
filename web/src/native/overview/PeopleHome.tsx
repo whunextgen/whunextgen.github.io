@@ -1,7 +1,7 @@
 // 后台 › 人事 的总览（/s-people）：四个数、两张图、两个短列表。都从名单和招聘的两份数据算（people_list、candidate_list），点一个数到的是同样筛选的名单。
 import { can, day, today } from '../../base';
 import { type Me } from '../../api';
-import { t } from '../../i18n';
+import { monthLabel, t } from '../../i18n';
 import { useToolbar } from '@/app/Toolbar';
 import { Columns, Empty, Group, ListRow, Loading, Page, SectionHead, Stats } from '../kit';
 import { ALL_PEOPLE } from '../people/reads';
@@ -20,7 +20,7 @@ export function peopleNumbers(p: PeopleList, c?: CandList) {
 export function PeopleHome({ me }: { me: Me }) {
   const p = useRead<PeopleList>('people_list', ALL_PEOPLE), hire = seesCands(me), c = useRead<CandList>('candidate_list', ALL_CANDS, hire);
   const now = today(), month = now.slice(0, 7);
-  useToolbar({ status: t('{0} 月', { 0: Number(month.slice(5)) }) }, [month]);
+  useToolbar({ status: monthLabel(month) }, [month]);
   if (!p.data || (hire && !c.data && !c.error)) return <Loading error={p.error} rows={5} />;
   const rows = p.data.rows, n = peopleNumbers(p.data, c.data), on = rows.filter(onRoll), none = rows.filter((x) => x.unassigned), joining = rows.filter((x) => x.status === 'onboarding');
   const left = rows.filter((x) => x.status === 'left' && x.left_on && day(x.left_on).slice(0, 7) === month).length, first = joining.map((x) => x.joined_on).filter((x): x is string => !!x).map(day).sort()[0], ra = none.filter((x) => x.rank === 'assistant').length;
@@ -36,7 +36,7 @@ export function PeopleHome({ me }: { me: Me }) {
       ...(n.cands == null ? [] : [{ label: t('申请人待处理'), value: n.cands, sub: t('本周新来 {0}', { 0: fresh }), href: '#/recruit' }])]} />
     <Two>
       <Half><SectionHead note={t('近 6 个月')}>{t('每月加入')}</SectionHead>
-        <Columns label={t('每月加入')} items={lastMonths(now).map((m) => ({ key: m, label: t('{0} 月', { 0: Number(m.slice(5)) }), value: rows.filter((x) => joinedIn(x, m)).length, now: m === month, href: `#/people?joined=${m}` }))} /></Half>
+        <Columns label={t('每月加入')} items={lastMonths(now).map((m) => ({ key: m, label: monthLabel(m), value: rows.filter((x) => joinedIn(x, m)).length, now: m === month, href: `#/people?joined=${m}` }))} /></Half>
       <Half><SectionHead note={t('在岗')}>{t('各级别人数')}</SectionHead>
         <Columns label={t('各级别人数')} items={[...ranks.map(({ k, xs }) => ({ key: k, label: short(xs[0].rank_label ?? k), value: xs.length, href: `#/people?rank=${k}` })), ...(blank ? [{ key: 'none', label: t('没填'), value: blank, href: '#/people?rank=none' }] : [])]} /></Half>
       <Half><SectionHead>{t('最近的变动')}</SectionHead>

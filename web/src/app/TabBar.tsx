@@ -57,7 +57,7 @@ export function TabBar({ side, items, mine, active }: { side: Side; items: SideI
               onClick={(e) => { if (pressed.current) { e.preventDefault(); pressed.current = false; } }}
               className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-small font-medium text-foreground', on && 'bg-fill-2 text-brand')}>
               <Icon className="size-5" />
-              <span className="max-w-full truncate px-1">{tb.label}</span>
+              <span className="max-w-full truncate">{tb.label}</span>
             </a>
           );
         })}

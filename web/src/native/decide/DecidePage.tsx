@@ -116,9 +116,9 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const reg = cur?.kind === 'arr_register' && cur.can_decide && cur.status === 'open' ? regs?.find((r) => r.id === cur.ref_id) : undefined, stuck = blocked(reg);   // 不能通过的投稿申请：主操作换成私信提醒
   const talk = !!cur && !cur.can_check && cur.needs_talk && !cur.talk_on;
   const buttons = pair && <div className="flex items-center gap-2">
-    {stuck && mobile ? <MenuButton label={t('不通过')} acts={[{ label: t('换会'), onClick: () => setAct({ a: arrMoveAct(cur!.ref_id, cur!.title), next: true }) }, { label: t('退回'), onClick: () => setAct({ a: pair[1], next: true }) }]} /> : <><Button className="glass" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
+    {cur?.kind === 'arr_register' && mobile ? <MenuButton label={t('不通过')} acts={[{ label: t('换会'), onClick: () => setAct({ a: arrMoveAct(cur!.ref_id, cur!.title), next: true }) }, { label: t('退回'), onClick: () => setAct({ a: pair[1], next: true }) }]} /> : <><Button className="glass" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
     {cur?.kind === 'arr_register' && <Button className="glass" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('换会')}</Button>}</>}
-    {stuck ? <BlockedButtons r={reg!} m={reminds.find((m) => m.reg_id === reg!.id)} glass onAct={(a) => setAct({ a, stay: true })} /> : <Button main onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Button>}</div>;
+    {stuck ? <BlockedButtons r={reg!} m={reminds.find((m) => m.reg_id === reg!.id)} glass only={mobile ? 'remind' : undefined} onAct={(a) => setAct({ a, stay: true })} /> : <Button main onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Button>}</div>;
   const form = (a: Act) => setAct({ a });
   const specialActs = (): MenuAct[] => {
   if (!data) return [];
@@ -200,7 +200,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     <div style={{ '--split-above': '4rem' } as CSSProperties}>
     <SplitView items={[]} sections={sections} value={atList ? null : cur?.id ?? sp?.id ?? mo?.id ?? ''} label={t('决定')}>
       {cur ? <>
-        <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />{cur.kind === 'arr_register' && <ArrDecideFacts id={cur.ref_id} />}{cur.kind === 'unit' && <UnitDecideFiles id={cur.ref_id} />}
+        <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />{cur.kind === 'arr_register' && <ArrDecideFacts id={cur.ref_id} pass={stuck && mobile} />}{cur.kind === 'unit' && <UnitDecideFiles id={cur.ref_id} />}
         <SectionHead>{t('材料')}</SectionHead><p className="rounded-xl bg-card px-4 py-4 text-body leading-relaxed break-words whitespace-pre-wrap ring-1 ring-sep">{materialOf(cur)}</p>
       </> : sp ? <>
         <PaneHead title={spTitle(sp)} back={back} />

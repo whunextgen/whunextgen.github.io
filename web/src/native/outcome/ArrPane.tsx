@@ -272,11 +272,11 @@ export function RoundNow({ me, unit, regs, cycles, onDone }: { me: Me; unit: Pro
 }
 
 // 「决定」页的一件：名额、提醒和分数，和投稿池读的是同一份
-export function ArrDecideFacts({ id }: { id: string }) {
+export function ArrDecideFacts({ id, pass }: { id: string; pass?: boolean }) {   // pass：手机上按不动的「通过」放在原因旁边，工具栏放不下
   const { data } = useViews<Base>(BASE);
   const m = useReminds().find((x) => x.reg_id === id), r = data?.regs.find((x) => x.id === id), c = data?.cycles.find((x) => x.name === r?.cycle);
   if (!data || !r) return null;
   const caps = data.caps.filter((x) => x.cycle === r.cycle);
-  return <div className="mt-4"><Issues r={r} m={m} />{r.live && <CapStats caps={caps} cur={c} />}
+  return <div className="mt-4"><Issues r={r} m={m} />{pass && <div className="mb-4"><BlockedButtons r={r} m={m} only="pass" onAct={() => {}} /></div>}{r.live && <CapStats caps={caps} cur={c} />}
     <Facts rows={[[t('投稿池'), r.pool_title], [t('重投'), c?.rules.resub === 'arr' && resubText(r)], [t('上轮主审分'), r.resub && scoreOf(r)], [t('审稿人均分'), r.resub && r.prev_mean != null && num(r.prev_mean)], [t('占名额'), caps.length > 0 && r.tracked_names], [t('互审人'), needReviewer(r) && (reviewerText(r) ?? t('还没填，通过以后也可以填'))]]} /></div>;
 }

@@ -1,5 +1,5 @@
 // 不能通过的投稿申请：私信提醒申请人，不退回。「决定」页、申请页和投稿池共用
-import { rpc, useViews } from '../../api';
+import { queryClient, rpc, useViews } from '../../api';
 import { day } from '../../base';
 import { t } from '../../i18n';
 import { bjAt } from '../../mainTask';
@@ -17,11 +17,11 @@ export const remindAct = (m: Remind): Act => ({ title: t('私信提醒 {0}', { 0
   fields: [
     { name: 'text', label: '', required: false, render: () => <p data-remind="" className="rounded-xl bg-muted px-4 py-3 text-body break-words">{m.text}</p> },
     { name: 'note', label: t('再补一句'), required: false, type: 'area' }],
-  run: async (v) => { const x = await rpc('remind_arr', { id: m.reg_id, note: v.note?.trim() || null }) as { sent: boolean; message: string }; if (!x.sent) throw new Error(x.message); notify.ok(x.message); } });
+  run: async (v) => { const x = await rpc('remind_arr', { id: m.reg_id, note: v.note?.trim() || null }) as { sent: boolean; message: string }; if (!x.sent) throw new Error(x.message); notify.ok(x.message); void queryClient.refetchQueries({ queryKey: ['view', 'arr_remind'] }); } });
 
 /** 不能通过的：「通过」按不动，主按钮是「私信提醒」；发不了的写原因 */
-export function BlockedButtons({ r, m, onAct, glass }: { r: ArrReg; m?: Remind; onAct: (a: Act) => void; glass?: boolean }) {
+export function BlockedButtons({ r, m, onAct, glass, only }: { r: ArrReg; m?: Remind; onAct: (a: Act) => void; glass?: boolean; only?: 'pass' | 'remind' }) {
   const why = r.issues.filter((x) => x.block).map(issueText).join(t('；'));
-  return <><Button className={glass ? 'glass' : undefined} disabled title={why}>{t('通过')}</Button>
-    {m?.text && <Button main disabled={!!m.no} title={m.no ?? undefined} onClick={() => onAct(remindAct(m))}>{t('私信提醒')}</Button>}</>;
+  return <>{only !== 'remind' && <Button className={glass ? 'glass' : undefined} disabled title={why}>{t('通过')}</Button>}
+    {only !== 'pass' && m?.text && <Button main disabled={!!m.no} title={m.no ?? undefined} onClick={() => onAct(remindAct(m))}>{t('私信提醒')}</Button>}</>;
 }

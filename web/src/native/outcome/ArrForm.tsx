@@ -19,6 +19,7 @@ export function poolRuleRows(c: ArrCycle): [string, ReactNode][] {
   const r = c.rules, lim = (n: number | null, text: string) => n != null && text;
   return [...r.dates.map((d): [string, ReactNode] => [t(d.label), t(d.when)]),
     [t('篇数'), r.note ? '' : [lim(r.author_cap, t('每人最多 {0} 篇', { 0: r.author_cap ?? 0 })), lim(r.first_cap, t('第一作者或共同一作最多 {0} 篇', { 0: r.first_cap ?? 0 }))].filter(Boolean).join(t('，'))], [t('规则'), r.note && <span className="whitespace-pre-line">{t(r.note)}</span>],
+    [t('合格作者'), r.need_eligible && t('至少要有一位，没有的不能通过')],
     [t('官方链接'), r.links.length > 0 && r.links.map((x) => <a key={x.url} className="mr-3 underline" href={x.url} target="_blank" rel="noreferrer">{t(x.label)}</a>)]];
 }
 function Rules({ c }: { c: ArrCycle }) {
