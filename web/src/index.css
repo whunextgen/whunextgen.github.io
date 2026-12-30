@@ -290,7 +290,8 @@ html[data-text="4"] { font-size: 19px; }
   [data-table-box] > table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-table-box][data-table-box] > table > * > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 16px; border-bottom: 1px solid var(--zz-sep); }
   [data-table-box] > table > :last-child > tr:last-child { border-bottom: 0; }
-  [data-table-box][data-table-box] > table > * > tr > :is(th, td), [data-table-box][data-table-box] > table > tfoot > tr:first-child > :is(th, td) { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; color: var(--zz-label-2); }
+  [data-table-box][data-table-box] > table > * > tr > :is(th, td) { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; color: var(--zz-label-2); }
+  [data-table-box][data-table-box] > table > tfoot > tr:first-child > :is(th, td) { border: 0; }
   [data-table-box][data-table-box] > table > * > tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
   [data-table-box] > table > * > tr > :is(th, td)[data-l]:not(:first-child)::before { content: attr(data-l) ' '; }
   [data-table-box][data-table-box] > table > * > tr > [data-none] { display: none; }
