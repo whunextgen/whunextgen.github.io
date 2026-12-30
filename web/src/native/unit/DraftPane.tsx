@@ -10,6 +10,7 @@ import { viewsInZhengze } from '../../pdfview';
 import { addDays } from '../../token';
 import { today } from '../../base';
 import { ClaimNames, type Act } from './parts';
+import { canFollow } from './door';
 import { UnitPaper } from './UnitPaper';
 import { Button, DataTable, Empty, Facts, Group, GroupRow, PaneHead, SectionHead } from '../kit';
 import { OpenIcon } from '../icons';
@@ -20,10 +21,10 @@ export const periodNo = (p: string) => Math.round((Date.parse(`${day(p)}T00:00:0
 const md = (d: string) => day(d).slice(5);
 const span = (p: string) => t('第 {n} 期 · {0} 至 {1}', { n: periodNo(p), 0: md(p), 1: md(addDays(day(p), 13)) });
 
-export interface DraftData { r: Project; me: Me; live: boolean; onRoster: boolean; snaps: Snapshot[]; cur?: Snapshot; canEditCur: boolean; pitches: Pitch[]; prog?: UnitProgress; ready: Set<string>; onSnap: (s?: Snapshot) => void; reload: () => void }
+export interface DraftData { r: Project; me: Me; live: boolean; onRoster: boolean; door: boolean; snaps: Snapshot[]; cur?: Snapshot; canEditCur: boolean; pitches: Pitch[]; prog?: UnitProgress; ready: Set<string>; onSnap: (s?: Snapshot) => void; reload: () => void }
 
 // 本期阶段稿：手机的目录上面也放这一块
-export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog, onSnap, reload }: DraftData) {
+export function CurrentDraft({ r, live, onRoster, door, cur, canEditCur, pitches, prog, onSnap, reload }: DraftData) {
   const mine = cur ? pitches.filter((x) => x.snapshot_id === cur.id) : [];
   return <section>
     <SectionHead note={span(periodOf(today()))}>{t('本期阶段稿')}</SectionHead>
@@ -37,7 +38,7 @@ export function CurrentDraft({ r, live, onRoster, cur, canEditCur, pitches, prog
         <p className="text-sub text-muted-foreground">{mine.length === 0 ? t('还没有申请在专题会上报告。') : mine.map((x) => t('{0}专题会：{1}', { 0: x.seminar_name, 1: [sessionOf(x), PITCH[x.status][1]].filter(Boolean).join(' · ') })).join(t('；'))}</p>
         <div className="flex flex-wrap gap-2">
           <Button href={`#/snapshot/${cur.id}`}>{t('看稿子和批注')}</Button>
-          {!viewsInZhengze(cur) && <Button href={cur.link}>{t('打开原稿')}<OpenIcon aria-hidden /></Button>}
+          {!viewsInZhengze(cur) && canFollow(cur.link, door) && <Button href={cur.link}>{t('打开原稿')}<OpenIcon aria-hidden /></Button>}
           {live && onRoster && canEditCur && <Button onClick={() => onSnap(cur)}>{t('改阶段稿')}</Button>}{live && onRoster && cur.in_meeting && <span className="self-center text-sub text-muted-foreground">{IN_MEETING}</span>}
           {live && onRoster && <Button href="#/iterate">{t('申请报告')}</Button>}
         </div>
@@ -89,7 +90,7 @@ export function DraftPane({ d, base, item, reps, queries, notes, act }: { d: Dra
   </div>;
   return <div>
     <PaneHead title={t('稿子')} />
-    <UnitPaper key={d.r.id} unit={d.r} snaps={d.snaps} ready={d.ready} act={act} />
+    <UnitPaper key={d.r.id} unit={d.r} snaps={d.snaps} ready={d.ready} door={d.door} act={act} />
     <CurrentDraft {...d} />
     {d.live && d.prog && <Progress p={d.prog} />}
 

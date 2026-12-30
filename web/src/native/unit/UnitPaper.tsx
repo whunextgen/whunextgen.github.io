@@ -9,6 +9,7 @@ import { InlinePdf, openPdf, SnapshotViewer, viewsInZhengze, type PdfDoc } from 
 import { Button, Empty } from '../kit';
 import { OpenIcon } from '../icons';
 import { behind, canRetry, pickPaper, stampText, type DraftState, type UnitDraft } from './paper';
+import { canFollow } from './door';
 import { bindAct, type Act } from './parts';
 
 const WHY: Record<Exclude<DraftState, 'ok'>, string> = {
@@ -28,7 +29,7 @@ const fetchDraft = async (unit: string): Promise<Got> => {
   return { draft, doc: draft.url ? await open(draft.url) : null };
 };
 
-export function UnitPaper({ unit: u, snaps, ready, act }: { unit: Project; snaps: Snapshot[]; ready: Set<string>; act: (a: Act) => void }) {
+export function UnitPaper({ unit: u, snaps, ready, door, act }: { unit: Project; snaps: Snapshot[]; ready: Set<string>; door: boolean; act: (a: Act) => void }) {
   const bound = u.aldine_main, [got, setGot] = useState<Got | null>(null), [n, setN] = useState(0);
   useEffect(() => {
     if (!bound) return;
@@ -41,13 +42,14 @@ export function UnitPaper({ unit: u, snaps, ready, act }: { unit: Project; snaps
   const retry = canRetry(state) ? <Button size="sm" onClick={() => setN(n + 1)}>{t('重试')}</Button> : undefined;
   if (p.from === 'none') return <Empty action={retry ?? (!bound && u.can_manage_unit && u.unit_status !== 'ended' ? <Button onClick={() => act(bindAct(u))}>{t('绑定 Aldine')}</Button> : undefined)}>
     {WHY[state as keyof typeof WHY]}{t('也没有交过阶段稿。')}</Empty>;
-  const line = 'snap' in p ? <>{WHY[state as keyof typeof WHY]}{t('下面是第 {seq} 次阶段稿，{0} 交。', { seq: p.snap.seq, 0: day(p.snap.submitted_at) })}</>
+  const shut = p.from === 'link' && !canFollow(p.snap.link, door);
+  const line = shut ? WHY[state as keyof typeof WHY] : 'snap' in p ? <>{WHY[state as keyof typeof WHY]}{t('下面是第 {seq} 次阶段稿，{0} 交。', { seq: p.snap.seq, 0: day(p.snap.submitted_at) })}</>
     : p.from === 'wait' ? t('正在从 Aldine 取稿…')
     : <>{draft!.typeset_at ? t('来自 Aldine，{0} 排版。', { 0: stampText(draft!.typeset_at) }) : t('来自 Aldine，排版时间不详。')}
       {behind(draft!) && t('之后又有提交（{0}），重新排版后才更新。', { 0: stampText(draft!.commit_at!).slice(5) })}</>;
   return <section aria-label={t('稿件')} aria-busy={p.from === 'wait'}>
     <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-sub text-muted-foreground"><p role="status">{line}</p>{retry}</div>
-    {p.from === 'link' ? <Button href={p.snap.link}>{t('打开原稿')}<OpenIcon aria-hidden /></Button>
+    {shut ? null : p.from === 'link' ? <Button href={p.snap.link}>{t('打开原稿')}<OpenIcon aria-hidden /></Button>
       : p.from === 'snapshot' ? <SnapshotViewer key={p.snap.id} id={p.snap.id} ver={p.snap.submitted_at} title={u.name} framed />
         : <InlinePdf doc={got?.doc ?? null} title={u.name} downloadUrl={draft?.url} />}
   </section>;
