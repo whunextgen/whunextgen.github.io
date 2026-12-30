@@ -21,7 +21,7 @@ const ts = wreq('typescript');
 const { renderToStaticMarkup } = wreq('react-dom/server');
 const React = wreq('react');
 const SRC = path.resolve('web/src');
-let FIX = {};
+let FIX = {}, BAR = {};
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v, f]]) => [k, (FIX[v] ?? []).filter((r) => !f?.year || String(r.year) === f.year)])), error: undefined, reload: () => {} }),
   rpc: () => Promise.resolve(null), subjectsOf: () => [], prefetch: () => {}, view: () => Promise.resolve([]), list: (v) => (Array.isArray(v) ? v : []),
@@ -30,6 +30,8 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
+  if (/app\/Toolbar\.tsx$/.test(file)) return { useToolbar: (x) => { BAR = x; } };   // 主操作和年度在工具栏上，记下来一起看
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -239,8 +241,6 @@ assert.deepEqual(hrefs, [
   "Plan.tsx: n.year, '01'",
   "Plan.tsx: year, '04'",
   "Plan.tsx: year, '04'",
-  "Project.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",
-  "Review.tsx: n.year, '08'",                                     // 复盘的年度切换在 08
   "nav.ts: year, '03'",                                           // 中心助理的旧 #/plan 到 03 评定
   "panes.tsx: year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`",   // 课题页的原生版（native/topic/panes.tsx）与 Project.tsx 同一条
 ], 'web/src 里带步号的年度预算链接都用新编号'); n++;

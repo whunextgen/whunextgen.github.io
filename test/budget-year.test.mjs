@@ -19,7 +19,7 @@ const ts = wreq('typescript');
 const { renderToStaticMarkup } = wreq('react-dom/server');
 const React = wreq('react');
 const SRC = path.resolve('web/src');
-let FIX = {};   // 视图名 → 行
+let FIX = {}, BAR = {};   // 视图名 → 行
 const rpcCalls = [];
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v, f]]) => [k, (FIX[v] ?? []).filter((r) => !f?.year || String(r.year) === f.year)])), error: undefined, reload: () => {} }),
@@ -30,6 +30,8 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
+  if (/app\/Toolbar\.tsx$/.test(file)) return { useToolbar: (x) => { BAR = x; } };   // 主操作和年度在工具栏上，记下来一起看
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -282,9 +284,9 @@ for (const f of walk('web/src')) {
 }
 const home = readFileSync('web/src/pages/Home.tsx', 'utf8');
 assert.ok(home.includes("const budgetHref = (year: number | undefined, step: '' | '01' | '02' | '03' | '04' | '05' | '06' | '07' | '08') => (seesStaff ? yearHref(year, step) : topicHref('mine', 'budget', year));"), '财务纵览：财务岗进年度预算，成员进本人课题的预算一栏'); n++;
-const pj = readFileSync('web/src/pages/Project.tsx', 'utf8');
-assert.ok(pj.includes("href={yearHref(year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}"), '课题页：财务岗、中心负责人有「到年度预算」，定位到本课题'); n++;
-assert.ok(pj.includes('askAct(r, year, c)') && pj.includes('shift_budget'), '课题页：申请提高上限、调剂在课题页「预算」一栏'); n++;
+const pj = ['TopicPage', 'panes'].map((f) => readFileSync(`web/src/native/topic/${f}.tsx`, 'utf8')).join('\n');
+assert.ok(pj.includes("staff && y && <Button href={yearHref(year, run ? '07' : y.stage === 'declare' ? '02' : '04', `p=${r.id}`)}>{t('到年度预算')}"), '课题页：财务岗、中心负责人有「到年度预算」，定位到本课题'); n++;
+assert.ok(pj.includes('askAct(r, year, cap)') && pj.includes('shift_budget'), '课题页：申请提高上限、调剂在课题页「预算」一栏'); n++;
 const apply = readFileSync('web/src/pages/Apply.tsx', 'utf8');
 assert.ok(apply.includes("href={topicHref(p.id, 'budget', year)}>{t('到课题页办理')}") && apply.includes("href={yearHref(year, '01')}"), '立项：已有课题的延续进课题页办理，财务岗的方案链接进年度预算'); n++;
 // 通知卡片：评定、预算类通知按课题落到「预算」一栏（#/topic/mine 由课题页转到本人课题），定档待处理进第 03 步，评定完成转入核算进第 04 步

@@ -125,7 +125,7 @@ assert.deepEqual([old.project_id, old.project_code, old.title, old.seq], [U.b, '
 const oq = (await call(X, 'select project_id, project_code, person_id from api.query where pitch_id = $1 limit 1', [pitch.c]))[0];
 assert.deepEqual([oq.project_id, oq.project_code, oq.person_id], [U.c, 'P-11-01', null]); n++;
 const mainSrc = readFileSync('web/src/main.tsx', 'utf8'), objSrc = readFileSync('web/src/objects.tsx', 'utf8'), unitSrc = readFileSync('web/src/pages/Unit.tsx', 'utf8');
-okn(/\/\^\\\/snapshot\\\/\(\[0-9a-f-\]\{36\}\)\$\//.test(mainSrc) && /snapId \? <SnapshotPage id=\{snapId\} /.test(mainSrc), '#/snapshot/<id> 仍打开阶段稿页');
+okn(/\/\^\\\/snapshot\\\/\(\[0-9a-f-\]\{36\}\)\$\//.test(mainSrc) && /r\.snapId\) return <SnapshotPage id=\{r\.snapId\} /.test(readFileSync('web/src/native/registry.tsx', 'utf8')), '#/snapshot/<id> 仍打开阶段稿页');
 okn(objSrc.includes("unitHref(s.project_id, 'history')"), '阶段稿页面包屑链到研究单元主页「迭代历史」');
 okn(!objSrc.includes('{person_name} 的稿件') && !/s\.person_name|q\.person_name|px\.person_name/.test(objSrc), '阶段稿页、质疑页不再按本人稿件显示');
 okn(unitSrc.includes('href={`#/snapshot/${s.id}`}') && unitSrc.includes('s.title ?'), '研究单元「迭代历史」同一期多一份时各占一格，写出原来的说明');

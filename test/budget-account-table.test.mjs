@@ -31,6 +31,7 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
   if (cache.has(file)) return cache.get(file).exports;
   const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
@@ -293,9 +294,9 @@ assert.ok(h4b.indexOf('id="acct-open"') < h4b.indexOf(`data-fund="${FA}"`), '04�
 const ro = { ...me, perms: me.perms.filter((p) => p !== 'budget.issue') };
 const h4r = page(ro, '04');
 assert.ok(h4r.includes('id="account-table"') && !h4r.includes('>保存<') && !h4r.includes('>按建议填<') && !h4r.includes('>拆分<') && !h4r.includes('>驳回<'), '04：没有核算权限的只读'); n++;
-// 课题页的预算行：驳回理由（Project.tsx 用 api.budget_line 的 reject_note）
-const proj = readFileSync('web/src/pages/Project.tsx', 'utf8');
-assert.ok(proj.includes("t('核算时驳回的预算行')") && proj.includes('l.reject_note'), '课题页写驳回理由'); n++;
+// 课题页的预算行：驳回理由（native/topic/panes.tsx 用 api.budget_line 的 reject_note）
+const proj = readFileSync('web/src/native/topic/panes.tsx', 'utf8');
+assert.ok(proj.includes("t('核算时驳回的预算行，") && proj.includes('l.reject_note'), '课题页写驳回理由'); n++;
 assert.ok(proj.includes("rpc('submit_line_adjust'") && proj.includes("t('调整待审')"), '课题页：驳回的行有「调整」，待审时写调整待审'); n++;
 // Worker：新函数在 RPC 白名单里
 const worker = readFileSync('worker/src/index.ts', 'utf8');

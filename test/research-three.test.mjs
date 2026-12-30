@@ -27,9 +27,10 @@ globalThis.history = { replaceState: () => {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {} };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
-const React = { ...React0, useEffect: (f) => { f(); } };
+let EFFECTS = true;   // 原生的研究目录不靠它，关掉，免得一直重画
+const React = { ...React0, useEffect: (f) => { if (EFFECTS) f(); } };
 const SRC = path.resolve('web/src');
-let FIX = {};
+let BAR = {}, FIX = {};
 const match = (r, f) => !f || Object.entries(f).every(([k, v]) => String(r[k]) === String(v));
 const apiMock = {
   useViews: (spec) => ({ data: Object.fromEntries(Object.entries(spec).map(([k, [v, f]]) => [k, (FIX[v] ?? []).filter((r) => match(r, f))])), error: undefined, reload: () => {} }),
@@ -40,12 +41,15 @@ const apiMock = {
 const cache = new Map();
 function load(file) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.tsx?$/.test(file)) return { useIsMobile: () => false };   // 照电脑上的样子画
+  if (/app\/Toolbar\.tsx$/.test(file)) return { useToolbar: (x) => { BAR = x; } };   // 主操作在工具栏上，记下来一起看
   if (cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
     if (m === 'react') return React;
+    if (m === 'sonner') return { toast: {} };
     if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
     if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
@@ -57,14 +61,15 @@ function load(file) {
   return module.exports;
 }
 const nav = load(path.join(SRC, 'nav.ts'));
-const { ResearchDir, RESEARCH_TAB_NAMES } = load(path.join(SRC, 'pages/Research.tsx'));
+const { NativeResearch } = load(path.join(SRC, 'native/research/ResearchPage.tsx'));
+const { RESEARCH_TAB_NAMES } = load(path.join(SRC, 'pages/Research.tsx'));
 const { UnitPage, UnitMine } = load(path.join(SRC, 'pages/Unit.tsx'));
 const { ApplyPage } = load(path.join(SRC, 'pages/Apply.tsx'));
 const { MyHome } = load(path.join(SRC, 'pages/MyHome.tsx'));
 const { AccountPage } = load(path.join(SRC, 'pages/MyAccount.tsx'));   // 0620 起首页就是任务面板（原「我的 › 卡片」撤下）
 const html = (el) => { replaced.length = 0; return renderToStaticMarkup(el); };
 const h = React0.createElement;
-const tabsOf = (s) => [...s.matchAll(/<button role="tab" aria-selected="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1] === 'true']);
+const tabsOf = (s) => [...s.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1] === 'true']).filter(([l]) => Object.values(RESEARCH_TAB_NAMES).includes(l));
 
 // ---------- 本地数据库：人、课题、研究单元、研究单元申请、双选 ----------
 const db = new PGlite();
@@ -122,11 +127,11 @@ for (const [route, want] of [['/research', { tab: 'dir', arg: '' }], ['/research
 }
 for (const [args, href] of [[[], '#/research'], [['dir', 'mine'], '#/research/mine'], [['apply', 'new'], '#/research/apply/new']]) { assert.equal(nav.researchHref(...args), href); n++; }
 const main = readFileSync('web/src/main.tsx', 'utf8');
-assert.ok(main.includes("current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />"), '研究目录按地址选栏'); n++;
-const dir = async (who, tab, arg = '') => { FIX = await fixFor(ME[who].id); return html(h(ResearchDir, { me: ME[who], tab, arg })); };
+assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />"), '研究目录按地址选栏'); n++;
+const dir = async (who, tab, arg = '') => { FIX = await fixFor(ME[who].id); EFFECTS = false; try { return html(h(NativeResearch, { me: ME[who], tab, arg })) + renderToStaticMarkup(h(React0.Fragment, null, BAR.primary)); } finally { EFFECTS = true; } };
 let s = await dir('成员', 'dir');
 assert.deepEqual(tabsOf(s), [['目录', true], ['研究单元申请', false]], '默认在目录一栏'); n++;
-assert.ok(s.includes('<h2>研究目录</h2>') && s.includes('虚构单元一') && !/双周表|停滞/.test(s) && s.includes('href="#/research/apply/new"'), '目录一栏：按课题列研究单元，没有双周表和停滞；页首申请研究单元'); n++;
+assert.ok(s.includes('虚构单元一') && !/双周表|停滞/.test(s) && s.includes('>申请研究单元</button>'), '目录一栏：按课题列研究单元，没有双周表和停滞；页首申请研究单元'); n++;
 assert.ok(!s.includes('新立课题'), '新立课题只给财务岗'); n++;
 assert.ok((await dir('财务岗', 'dir')).includes('新立课题'), '财务岗在目录一栏新立课题'); n++;
 assert.deepEqual(tabsOf(await dir('成员', 'apply')), [['目录', false], ['研究单元申请', true]]); n++;
@@ -138,13 +143,14 @@ s = await dir('课题负责人', 'apply');
 assert.ok(s.includes('id="unit-apply"') && s.includes('虚构申请的单元') && s.includes('待中心负责人决定'), '研究单元申请一栏列出挂在本人课题下的申请'); n++;
 assert.ok(!/>同意</.test(row(s)) && !/>退回</.test(row(s)), '所挂课题的负责人：只看，不用同意（0774）'); n++;
 s = await dir('成员', 'apply');
-assert.ok(/>修改</.test(row(s)) && /撤回/.test(row(s)) && !/>同意</.test(row(s)), '申请人：修改、撤回，不能同意'); n++;
+const seg = readFileSync('web/src/native/research/UnitApplySeg.tsx', 'utf8');   // 点一笔才出按钮，看按什么条件出
+assert.ok(row(s) && !/>同意</.test(row(s)) && seg.includes("(u.mine && u.proposed && !u.return_note ? [{ label: t('修改')") && seg.includes("((u.mine || finance) && u.proposed ? [{ label: t('撤回')") && seg.includes("canDecide(u) ? [{ label: t('去决定')"), '申请人：修改、撤回，不能同意'); n++;
 s = await dir('中心助理', 'apply');
 assert.ok(!/确认成立/.test(row(s)) && !/>同意</.test(row(s)), '中心助理：不再核对成立，由中心负责人决定'); n++;
 s = await dir('旁人', 'apply');
-assert.ok(s.includes('id="unit-apply"') && !s.includes(`id="unit-apply-${UA}"`) && s.includes('申请成立研究单元'), '旁人看不到别人的申请，可以自己申请'); n++;
+assert.ok(s.includes('id="unit-apply"') && !s.includes(`id="unit-apply-${UA}"`) && s.includes('>申请研究单元</button>'), '旁人看不到别人的申请，可以自己申请'); n++;
 s = await dir('课题负责人', 'apply', UA);
-assert.ok(s.includes(`id="unit-apply-${UA}" class="hl"`), '#/research/apply/<申请> 定位到那一笔'); n++;
+assert.ok(new RegExp(`id="unit-apply-${UA}" class="[^"]*bg-fill`).test(s), '#/research/apply/<申请> 定位到那一笔'); n++;
 FIX = await fixFor(M);
 s = html(h(ApplyPage, { me: ME.成员 }));
 assert.ok(s.includes('<h2>立项</h2>') && !s.includes('id="unit-apply"') && s.includes('href="#/research/apply"'), '#/apply 只办立项，研究单元申请链到研究目录'); n++;
@@ -159,7 +165,7 @@ await assert.rejects(() => as(P, () => q("select save_biweekly_report($1,'2026-1
 await q("insert into biweekly_report(project_id,period_start,stage,question,done,changed_judgment,division,next_plan,submitted_by) values($1,'2026-11-23','idea','虚构问题','做','变','分','下',$2)", [U1, P]);
 s = await unitPage('旁人', U1, 'history');
 assert.ok(s.includes('历次双周表') && s.includes('虚构问题') && !s.includes('<form'), '以前登记的大家都看得到，只读'); n++;
-assert.deepEqual(tabsOf(await unitPage('单元负责人', U1, 'biweekly')).filter(([, on]) => on).length, 1, '#/unit/<编号>/biweekly 旧地址照样打得开'); n++;
+assert.deepEqual([...(await unitPage('单元负责人', U1, 'biweekly')).matchAll(/role="tab" aria-selected="true"/g)].length, 1, '#/unit/<编号>/biweekly 旧地址照样打得开'); n++;
 
 // ---------- 五、待办链接、#/unit/mine ----------
 // 待办在库里算（0342 todo_t1_home → my_todo_all → api.my_todo），首页照 api.my_todo 显示：先查库，再看首页
@@ -226,7 +232,7 @@ assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走�
 assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
 assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;
 assert.equal(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'test/promotion.test.mjs'], { encoding: 'utf8' }).trim(), '', '组内宣传的代码不动'); n++;
-for (const f of ['web/src/pages/PaperPost.tsx', 'web/src/pages/ParallelReport.tsx', 'web/src/milestones.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('href="#/outcome"'), `${f} 链到成果`); n++; }
+for (const f of ['web/src/native/paper/PaperPage.tsx', 'web/src/pages/ParallelReport.tsx', 'web/src/milestones.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('href="#/outcome"'), `${f} 链到成果`); n++; }
 
 // ---------- 八、没有页丢入口；英文 ----------
 // 改版前研究组的每一页，改版后在边栏、纵览页「本组的页」、研究目录的栏、成果页的入口或研究单元主页里找得到

@@ -111,7 +111,7 @@ for (const ln of [L1, L2]) {   // 逐行也对得上
 }
 assert.deepEqual((await ue(X, 2028)).map((r) => [r.unit_code, Number(r.used)]), [['DEMO-M-01', 123]], '按年度分开'); n++;
 // 课题页现有执行数（取 line_exec）与新栏合计一致：页面上两处都取这两张视图
-const page = readFileSync('web/src/pages/Project.tsx', 'utf8');
+const page = ['TopicPage', 'panes'].map((f) => readFileSync(`web/src/native/topic/${f}.tsx`, 'utf8')).join('\n');
 assert.ok(/ue: \['topic_unit_exec'\]/.test(page) && /exec: \['line_exec'\]/.test(page), '课题页取 topic_unit_exec 与 line_exec'); n++;
 assert.ok(page.includes("t('课题自身')") && page.includes('id="sec-papers"'), '课题页按研究单元分列有课题自身一行'); n++;
 

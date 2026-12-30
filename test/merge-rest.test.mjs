@@ -25,7 +25,7 @@ const replaced = [];
 globalThis.location = { replace: (u) => replaced.push(u), hash: '' };
 globalThis.history = { replaceState: () => {} };
 globalThis.requestAnimationFrame = () => 0;
-globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {} };
+globalThis.document = { getElementById: () => null, readyState: 'complete', documentElement: {}, head: { appendChild: () => {} }, createElement: () => ({ appendChild: () => {} }), createTextNode: () => ({}) };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const React = { ...React0, useEffect: () => {} };
@@ -40,8 +40,9 @@ const apiMock = {
 const cache = new Map();
 function load(file, src) {
   if (file === path.join(SRC, 'api.ts')) return apiMock;
+  if (/hooks\/use-mobile\.ts$/.test(file)) return { useIsMobile: () => false };
   if (!src && cache.has(file)) return cache.get(file).exports;
-  const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  const js = ts.transpileModule(src ?? readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText.replaceAll('import.meta.env.DEV', 'false');
   const module = { exports: {} };
   if (!src) cache.set(file, module);
   const req = (m) => {
@@ -182,7 +183,7 @@ assert.deepEqual(tabsOf(s), [['历史数据', true], ['投票结果', false], ['
 assert.ok(page('成员', 'funds').includes('没有可看的栏'), '一栏都看不到的，说明没有可看的栏'); n++;
 // 组件原样放进栏里：各栏对应原来的组件；集群一栏原样放 ClusterPage，不改它的代码
 const merged = readFileSync('web/src/merged.tsx', 'utf8');
-for (const [c, el] of [['requests/', '<Requests me={me} start={arg} />'], ['requests/petty', '<PettyPage me={me} />'], ['requests/ask', '<Ask me={me} />'], ['resource/', '<ResourcePage me={me} />'], ['resource/cluster', '<ClusterPage me={me} />'],
+for (const [c, el] of [['requests/', '<Requests me={me} start={arg} />'], ['requests/petty', '<PettyPage me={me} />'], ['requests/ask', '<Ask me={me} />'], ['resource/cluster', '<ClusterPage me={me} />'],
   ['resource/api', '<ApiPage me={me} />'], ['resource/pool', '<PoolPage me={me} />'], ['resource/stock', '<StockPage me={me} />'], ['funds/', '<Funds me={me} />'], ['funds/cards', '<Overview me={me} />'], ['funds/ledger', '<SyncPage />'],
   ['funds/settle', '<Settle me={me} />'], ['requests/school', "arg === 'procure' ? <Procure me={me} /> : <School me={me} />"], ['staff/', '<StaffPage me={me} />'], ['staff/salary', '<SalaryPage me={me} />'], ['tasks/', '<Tasks me={me} />'],
   ['tasks/notice', '<GroupNoticePage me={me} />'], ['admin/', '<Admin me={me} />'], ['admin/rules', '<Rules me={me} />'], ['admin/history', "<History staff={can(me, 'read.legacy')} />"], ['admin/polls', '<><PalettePoll readOnly /><Naming readOnly /></>'],
@@ -240,7 +241,7 @@ assert.ok(s.includes('虚构名一') && !s.includes('投这个') && !s.includes(
 assert.ok(html(h(PalettePoll, {})).includes('投这套') && html(h(Naming, {})).includes('提一个新名字'), '（对照）不只读时按钮照旧，组件只多了只读开关'); n++;
 s = page('成员', 'admin', 'polls');
 assert.ok(s.includes('虚构配色甲') && s.includes('虚构名一') && !s.includes('投这套') && !s.includes('投这个') && !s.includes('提一个新名字'), '设置「投票结果」一栏：两项结果都只读'); n++;
-assert.ok(s.includes('role="tabpanel">') && s.includes('<h2>配色投票</h2>') && s.includes('<h2>中台征名</h2>'), '投票结果一栏两块各留标题'); n++;
+assert.ok(s.includes('role="tabpanel">') && s.includes('<h2>配色投票</h2>') && /<h3[^>]*>候选名字</.test(s), '投票结果一栏两块各留标题'); n++;
 FIX = {};
 const palette = readFileSync('web/src/pages/Palette.tsx', 'utf8');
 assert.ok(palette.includes('href="#/admin/polls"') && !palette.includes('去投票'), '试用配色的提示条不再叫人去投票'); n++;
