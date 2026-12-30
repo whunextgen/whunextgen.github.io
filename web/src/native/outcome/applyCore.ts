@@ -3,7 +3,7 @@
 import type { ArrCycle } from '../../arr';
 
 export interface Author { person_id: string | null; name: string; joint: boolean; eligible?: boolean | null }
-interface Reg { id: string; cycle: string; project_id: string | null; status: string; venue: string; track: string | null; authors: Author[] | null; created_at: string; can_edit: boolean; live: boolean; issues: { code: string }[]; steps: { state: string; can_number: boolean; can_check: boolean } }
+interface Reg { id: string; cycle: string; project_id: string | null; status: string; venue: string; track: string | null; authors: Author[] | null; created_at: string; can_edit: boolean; live: boolean; issues: { code: string }[]; steps: { state: string; can_number: boolean; can_check: boolean }; can_reviewer?: boolean; reviewer?: unknown }
 type Pool = Pick<ArrCycle, 'name' | 'live' | 'over' | 'month' | 'closed' | 'closes_on' | 'abstract_at' | 'deadline' | 'title' | 'venue'>;
 interface Sub { project_id: string; relation: string; title: string; cycle: string; submitted_on?: string | null }
 
@@ -17,22 +17,23 @@ export const liveIn = <R extends Reg>(regs: R[], unit: string, cycle?: string): 
 /** 这个研究单元还能申请的投稿池：还收申请、自己没有在办的申请 */
 export const freePools = <P extends Pool>(cs: P[], regs: Reg[], unit: string, now = Date.now()): P[] => openPools(cs, now).filter((c) => !liveIn(regs, unit, c.name).length);
 
-export type Next = 'number' | 'check' | 'fill';
+export type Next = 'number' | 'check' | 'fill' | 'reviewer' | 'edit';
 /** 一份在办的申请，现在要申请人做的一件事；等中心办的返回空 */
 export function nextOf(r: Reg): Next | null {
   const s = r.steps;
   if (r.can_edit && (r.status === 'returned' || (r.status === 'pending' && r.issues.some((x) => x.code === 'missing')))) return 'fill';
+  if (s.state === 'sponsor' && r.can_reviewer && !r.reviewer) return 'reviewer';   // 互审人由申请人自己填（ICML），通过以后还没填的
   if (s.state === 'number' && s.can_number) return 'number';
   return ['todo', 'changed', 'check_fix'].includes(s.state) && s.can_check ? 'check' : null;
 }
 /** 这件事最晚什么时候做完 */
-export const nextBy = (n: Next, c: Pool | undefined) => (!c ? Infinity : n === 'number' ? Math.min(ms(c.abstract_at), ms(c.deadline)) : ms(c.deadline));
-/** 一个研究单元当前的投稿动作：先看在办的申请差哪一步，没有的看能不能申请 */
+export const nextBy = (n: Next, c: Pool | undefined) => (!c || n === 'edit' ? Infinity : n === 'number' || n === 'reviewer' ? Math.min(ms(c.abstract_at), ms(c.deadline)) : ms(c.deadline));
+/** 一个研究单元当前的投稿动作：先看在办的申请差哪一步；在等中心决定的是改申请；没有在办的才是申请投稿（再投别的池子在页头的「更多」里） */
 export type UnitAct<R, P> = { kind: Next; reg: R; by: number } | { kind: 'apply'; pools: P[]; by: number } | null;
 export function unitAct<R extends Reg, P extends Pool>(regs: R[], cs: P[], unit: string, now = Date.now()): UnitAct<R, P> {
-  const live = liveIn(regs, unit).map((r) => ({ r, n: nextOf(r), c: cs.find((c) => c.name === r.cycle) })).filter((x) => x.n && ms(x.c?.deadline) > now - 48 * 3600e3)
+  const on = liveIn(regs, unit), live = on.map((r) => ({ r, n: nextOf(r) ?? (r.status === 'pending' && r.can_edit ? 'edit' as const : null), c: cs.find((c) => c.name === r.cycle) })).filter((x) => x.n && ms(x.c?.deadline) > now - 48 * 3600e3)
     .map((x) => ({ kind: x.n!, reg: x.r, by: nextBy(x.n!, x.c) })).sort((a, b) => a.by - b.by);
-  if (live[0]) return live[0];
+  if (live[0] || on.length) return live[0] ?? null;
   const free = freePools(cs, regs, unit, now);
   return free.length ? { kind: 'apply', pools: free, by: applyBy(free[0]) } : null;
 }
@@ -71,6 +72,6 @@ export function prefill(x: { unit: { id: string; name: string; owner_id: string 
 }
 
 /** 数据库退回来的话是说哪一项的，写在那一项旁边；认不出的写在表的上面 */
-export function errorField(m: string): 'title' | 'track' | 'authors' | 'contact' | 'cycle' | 'score' | 'mean' | 'kr' | null {
-  return /联系人/.test(m) ? 'contact' : /题目/.test(m) ? 'title' : /方向/.test(m) ? 'track' : /审稿人均分/.test(m) ? 'mean' : /沿用还是更换/.test(m) ? 'kr' : /主审分|结果还没出/.test(m) ? 'score' : /上一轮(的年月|须早)/.test(m) ? 'cycle' : /作者|审稿资格|署名/.test(m) ? 'authors' : null;
+export function errorField(m: string): 'title' | 'track' | 'authors' | 'contact' | 'cycle' | 'score' | 'mean' | 'kr' | 'reviewer' | null {
+  return /互审/.test(m) ? 'reviewer' : /联系人/.test(m) ? 'contact' : /题目/.test(m) ? 'title' : /方向/.test(m) ? 'track' : /审稿人均分/.test(m) ? 'mean' : /沿用还是更换/.test(m) ? 'kr' : /主审分|结果还没出/.test(m) ? 'score' : /上一轮(的年月|须早)/.test(m) ? 'cycle' : /作者|审稿资格|署名/.test(m) ? 'authors' : null;
 }

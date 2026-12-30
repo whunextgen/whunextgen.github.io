@@ -5,7 +5,7 @@ import { rpc, useViews, type Me } from '../../api';
 import { t } from '../../i18n';
 import { Button, DataTable, Empty, Facts, Group, Loading, notify, PaneHead, ListRow, SectionHead, Segmented } from '../kit';
 
-type State = 'queued' | 'sending' | 'sent' | 'failed';
+type State = 'queued' | 'sending' | 'sent' | 'failed' | 'held' | 'merged' | 'log';
 interface Log {
   id: number; target: string; chat_name: string | null; title: string | null; preview: string | null; at_all: boolean;
   created_at: string; sent_at: string | null; status: State; last_error: string | null; attempts: number | null;
@@ -13,8 +13,8 @@ interface Log {
   edit_state: State | null; edit_error: string | null; edited_at: string | null; can_resend?: boolean; edit_id?: number | null; can_resend_edit?: boolean;
 }
 interface Ret { id: number; kind: 'failed' | 'undelivered'; recipient: string; text: string; reason: string | null; created_at: string; outbox_id: number | null; can_resend: boolean }
-const ST: Record<State, string> = { queued: t('排队中'), sending: t('发送中'), sent: t('已发出'), failed: t('发送失败') };
-const EDIT: Record<State, string> = { queued: t('修改排队中'), sending: t('修改排队中'), sent: t('已修改'), failed: t('修改失败') };
+const ST: Record<State, string> = { queued: t('排队中'), sending: t('发送中'), sent: t('已发出'), failed: t('发送失败'), held: t('等 9:00 合并'), merged: t('已并进 9:00 那一条'), log: t('没有发，只留记录') };
+const EDIT: Record<State, string> = { queued: t('修改排队中'), sending: t('修改排队中'), sent: t('已修改'), failed: t('修改失败'), held: t('修改排队中'), merged: t('已修改'), log: t('没有改') };
 const when = (v: string | null | undefined) => { const n = v ? Date.parse(v) : NaN; return Number.isNaN(n) ? '—' : new Date(n + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' '); };
 const PAGE = 50;
 type Only = '' | 'manual' | 'system' | 'failed';

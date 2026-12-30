@@ -95,7 +95,7 @@ await raises('登记学校下达后不能撤回', /已登记学校下达/, F, 's
 // 提醒和提示改成整年的说法
 const def = async (sig) => (await one('select pg_get_functiondef($1::regprocedure) d', [sig])).d;
 assert.ok((await def('public.notify_year_fixed_review()')).includes('全部放到项目·科目上后整年核算完成'), '评定完成提醒财务岗整年核算'); n++;
-assert.ok((await def('public.notify_topic_review()')).includes('当年各课题都放好后财务岗整年点「核算完成」'), '课题提交提醒说整年'); n++;
+assert.ok((await def('public.notify_topic_review()')).includes('请核算：把各预算行放到项目·科目上'), '课题提交提醒财务岗放到项目·科目'); n++;
 assert.ok((await def('public.adjust_fixed(uuid, numeric, text)')).includes('撤回核算（整年撤回）'), '调整核定数的提示说整年撤回'); n++;
 
 // ---------- 五、界面与 Worker ----------

@@ -165,7 +165,7 @@ eq([(await open(M1)).applied, (await open(M2)).applied], [true, false]);
 const p17 = await submit(C, M2, D1), p10 = (await one('select id from snapshot_pitch where snapshot_id = $1 and session_id = $2', [D1, M1])).id;
 await call(O, 'select cancel_session($1,null)', [M1]);
 eq([(await pit(p10)).session_id, await at_(p10), await at_(p17)], [null, null, M2], '下一场已有一份，不挂到同一场');
-eq((await q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '%已排的场次这个研究单元都申请过，还没有排出新的一场%'", [C])).length, 1, '通知写明');
+eq((await q("select 1 from feishu_outbox where user_id = $1 and payload->>'text' like '%的研讨会取消，%的报告申请等下一场排出后自动转过去%'", [C])).length, 1, '通知写明');
 eq((await pit((await one('select id from snapshot_pitch where snapshot_id = $1', [D2])).id)).session_id, M2, '另一个研究单元的照常改挂');
 const M3 = await sess('med', '2026-12-19');
 eq(await at_(p10), M3, '排出新的一场后算在那一场');

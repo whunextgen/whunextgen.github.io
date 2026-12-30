@@ -6,7 +6,7 @@ import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Me, type RuleParam, type TaskType } from '../../api';
 import { can, type Field } from '../../base';
 import { t } from '../../i18n';
-import { DailyCardAdmin } from '../../pages/System';
+import { NoticeLevelStat } from '../../pages/System';
 import { StackTables } from '../stack';
 import { ActDialog, Button, DataTable, Empty, Group, GroupRow, Loading, NavGroup, Page, ListRow, SearchBox } from '../kit';
 import { ObjPage, ObjTitle, Split, useFinBar, useKeep } from '../finance/kit';
@@ -49,13 +49,13 @@ export function NativeParams({ me }: { me: Me }) {
       { name: 'claim', label: t('要领取'), type: 'check', value: String(!!x?.need_claim) }, { name: 'accept', label: t('要验收'), type: 'check', value: String(!!x?.need_accept) },
       { name: 'coin', label: t('默认名义币（发币的规矩定下来之前不发）'), type: 'number', required: false, value: x ? String(Number(x.coin)) : '0' }],
     run: (v) => rpc('set_task_type', { code: x?.code ?? v.code, label: v.label, need_claim: v.claim === 'true', need_accept: v.accept === 'true', coin: v.coin || 0 }) }); }
-  const items: [string, string, number | undefined][] = [...groups.map((g): [string, string, number] => [g, g, params.filter((p) => p.grp === g).length]), [TYPES, t('任务类型'), data.types.length], ...(me.role === 'director' ? [[CARD, t('每日卡片'), undefined] as [string, string, undefined]] : [])];
+  const items: [string, string, number | undefined][] = [...groups.map((g): [string, string, number] => [g, g, params.filter((p) => p.grp === g).length]), [TYPES, t('任务类型'), data.types.length], ...(me.role === 'director' ? [[CARD, t('通知级别'), undefined] as [string, string, undefined]] : [])];
   const cur = items.find(([k]) => k === want) ?? (mobile ? undefined : items[0]), back = { label: t('规则参数'), href: '#/admin/params' };
   return (
     <>
       <Split slim open={!!cur} list={<NavGroup>{items.map(([k, l, n]) => <ListRow nav key={k} title={l} value={n} selected={k === cur?.[0]} href={`#/admin/params?s=${encodeURIComponent(k)}`} />)}</NavGroup>}
         detail={cur && <><ObjTitle title={cur[1]} back={back} />
-          {cur[0] === CARD ? <Legacy className="in-tab"><StackTables><DailyCardAdmin me={me} /></StackTables></Legacy>
+          {cur[0] === CARD ? <Legacy className="in-tab"><StackTables><NoticeLevelStat me={me} /></StackTables></Legacy>
             : <Group>{cur[0] === TYPES ? [...data.types].sort((a, b) => a.sort - b.sort).map((x) => <Line key={x.code} title={x.label} sub={[x.need_claim && t('要领取'), x.need_accept && t('要验收')].filter(Boolean).join(' · ')} value={Number(x.coin) ? t('{0} 名义币', { 0: Number(x.coin) }) : ''} onEdit={edit ? () => editType(x) : undefined} />)
               : params.filter((p) => p.grp === cur[0]).map((p) => <Line key={p.key} title={p.label} sub={p.note} value={show(p)} onEdit={edit ? () => editParam(p) : undefined} />)}</Group>}</>} />
       {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={t('保存')} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}

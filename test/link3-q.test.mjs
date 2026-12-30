@@ -27,6 +27,7 @@ const call = (uid, sql, p = []) => as(uid, () => q(sql, p));
 const su = async (uid, sql, p = []) => { await q("select set_config('app.uid',$1,false)", [uid || '']); try { return await q(sql, p); } finally { await q("select set_config('app.uid','',false)"); } };
 const raises = async (re, fn) => { try { await fn(); assert.fail('no error'); } catch (e) { assert.match(e.message, re); n++; } };
 const ok = (v, why) => { assert.ok(v, why); n++; };
+await q("select set_config('fp.level','system:urgent',false)");   // 0790：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
 const todo = async (uid, kind) => (await one('select count(*)::int c from my_todo_all where user_id=$1 and kind=$2', [uid, kind])).c;
 await q("select set_config('app.today',$1,false)", [TODAY]);
 

@@ -90,9 +90,9 @@ await call(D, "select release_record('9.9.0', '虚构', 'abc1234', array[202], '
 await call(D, "select release_record('9.9.0', '虚构', 'abc1234', array[202], '虚构上线')");   // 同一版本只记一次
 assert.equal((await q('select count(*)::int c from release'))[0].c, 1); n++;
 assert.equal((await todo(D, 'f_release_note')).length, 1); n++;
-await call(D, "select release_note_send('9.9.0', $1, 'group')", ['一、新增\n1. 虚构条目']);
+await call(D, "select release_note_send('9.9.0', $1, 'assist')", ['一、新增\n1. 虚构条目']);
 assert.equal((await q("select status from release_note"))[0].status, 'sent'); n++;
-await raises(/已/, () => call(D, "select release_note_send('9.9.0', 'x', 'group')"));
+await raises(/已/, () => call(D, "select release_note_send('9.9.0', 'x', 'assist')"));
 assert.equal((await todo(D, 'f_release_note')).length, 0); n++;
 
 await call(D, "select release_record('v9.9.1')");

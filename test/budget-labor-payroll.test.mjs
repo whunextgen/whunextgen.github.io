@@ -111,7 +111,7 @@ await raises('月份须在年度内', /月份须在 2027 年度内/, O, prop(LL,
 const f0 = await outbox(F);
 const E1 = (await as(O, () => one(prop(LL, X, '2026-12-01', 3000)))).v;
 assert.deepEqual(await one('select status, source, fund_project_id, subject_id, card_id, amount::float8 a from labor_entry where id = $1', [E1]), { status: 'pending', source: 'topic', fund_project_id: FA, subject_id: S.labor, card_id: null, a: 3000 }, '提报：待确认，记在这一行没挂卡的放法上'); n++;
-assert.ok(await outbox(F) === f0 + 1 && /待确认：ZP1「虚构劳务」提报 2026-12 劳务，虚构助理 3,000\.00 元/.test(await lastMsg(F)), '通知编工资表的人'); n++;
+assert.ok(await outbox(F) === f0 + 1 && /^ZP1「虚构劳务」提报 2026-12 劳务：虚构助理，3,000\.00 元/.test(await lastMsg(F)), '通知编工资表的人'); n++;
 await raises('超出劳务行剩余', /超出劳务行「虚构劳务」的剩余：核定 10000(\.00)?，已用 3000(\.00)?，剩余 7000(\.00)?，不足 8000/, O, prop(LL, Y, '2027-01-01', 8000));
 
 // ---------- 三、已用 ----------

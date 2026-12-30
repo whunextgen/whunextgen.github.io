@@ -18,7 +18,7 @@ const F3 = await fb('还没转成议题的一条', '#/resource', null);
 // 0651 起负责人按轮转在转议题时定下；这里直接记成已轮到虚构资源岗
 await q("update feedback set owner_id = $1, owner_via = 'rotation', owner_at = now() where id = any($2)", [O, [F1.id, F3.id]]);
 const dms = () => q("select id, payload from feishu_outbox where user_id = $1 and payload->>'merge' = 'feedback-answer' order by id", [M]);
-const clearDm = () => q("update feishu_outbox set status = 'sent' where user_id = $1 and status = 'queued'", [M]);
+const clearDm = () => q("update feishu_outbox set status = 'sent' where user_id = $1 and status in ('queued', 'held')", [M]);
 
 // ---------- 权限：负责人、中心负责人可以回复；提交人、旁人不行 ----------
 await raises(/负责人和中心负责人/, () => call(M, 'select submit_feedback_reply($1, $2, false)', [F1.id, '我自己回复']));
@@ -87,7 +87,7 @@ assert.equal((await call(null, "select feedback_github_hook(501, 9012, 'https://
 assert.equal((await call(null, "select feedback_github_hook(501, null, null, null, '2026-12-02T05:00:00Z', 'not_planned') v"))[0].v, true); n++;
 d = (await dms()).filter((x) => x.payload.reply !== undefined && x.id > 0);
 const last = d.at(-1).payload;
-assert.equal((await q("select count(*)::int c from feishu_outbox where user_id = $1 and status = 'queued'", [M]))[0].c, 1); n++;
+assert.equal((await q("select count(*)::int c from feishu_outbox where user_id = $1 and status in ('queued', 'held')", [M]))[0].c, 1); n++;
 assert.match(last.text, /^你提的反馈 #\d+（资源申领按钮灰了，点不动）不予处理，回复：这{120}……$/); n++;
 assert.equal(last.url, 'https://github.com/example/repo/issues/501#issuecomment-9012'); n++;
 await clearDm();
@@ -112,7 +112,7 @@ await call(null, "select feedback_reply_save($1, null, 'GitHub 返回 403：Reso
 const r3 = (await q('select status, tries, last_error from feedback_reply where id = $1', [R3]))[0];
 assert.deepEqual([r3.status, r3.tries], ['failed', 8]); n++;
 const fail = (await q("select payload from feishu_outbox where user_id = $1 order by id desc limit 1", [O]))[0].payload;
-assert.match(fail.text, /^反馈回复未发出：第 \d+ 号反馈的回复试了 8 次，没能发到 GitHub。原因：GitHub 返回 403/); assert.equal(fail.url, '#/feedback'); n++;
+assert.match(fail.text, /^第 \d+ 号反馈的回复没办成，试了 8 次，没能发到 GitHub。原因：GitHub 返回 403/); assert.equal(fail.url, '#/feedback'); n++;
 assert.equal((await dms()).filter((x) => x.payload.seq === F3.seq).length, 0); n++;                                          // 没发出去的不通知提交人
 assert.ok(!(await call(null, 'select id from feedback_reply_todo()')).some((r) => r.id === R3)); n++;
 assert.equal((await call(O, 'select replies from api.feedback where id = $1', [F3.id]))[0].replies[1].last_error, 'GitHub 返回 403：Resource not accessible'); n++;

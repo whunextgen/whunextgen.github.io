@@ -78,7 +78,7 @@ function Body({ pool, data, onClose, onDone }: { pool?: ArrCycle; data: { preset
           <div className="grid gap-4 md:grid-cols-2"><FieldInput f={{ name: 'person', label: t('再加一位'), required: false, options: data.people.map((x) => [x.id, x.name]) }} value={more.person} set={(x) => { setDirty(true); setMore((o) => ({ ...o, person: x })); }} />
             {more.person && <FieldInput f={{ name: 'pcap', label: t('最多几篇'), type: 'number' }} value={more.cap} set={(x) => setMore((o) => ({ ...o, cap: x }))} />}</div></fieldset>
         <Group>{part('steps', t('步骤和篇数'), <>
-          {input({ name: 'reviewer', label: t('通过以后，要不要定审稿的人'), options: [...(isArr ? [['registry', t('担保人：从登记过资格的人里派')] as [string, string]] : []), ['author', t('互审人：从作者里有审稿资格的人里定')], ['none', t('不用')]] })}
+          {input({ name: 'reviewer', label: t('要不要审稿的人'), options: [...(isArr ? [['registry', t('担保人：从登记过资格的人里派')] as [string, string]] : []), ['author', t('互审人：申请人从有审稿资格的作者里填')], ['none', t('不用')]] })}
           {v.reviewer === 'author' && input({ name: 'reviewer_cap', label: t('一个人最多互审几篇'), type: 'number' })}
           {input({ name: 'number', label: t('投稿以后填 OpenReview 编号'), type: 'check' })}{input({ name: 'check', label: t('截稿前由中心负责人检查'), type: 'check' })}
           {isArr && input({ name: 'resub', label: t('重投规则'), options: [['arr', t('ARR 的：问上一轮，1.5 分隔一轮，1 分不能再投')], ['none', t('不问')]] })}

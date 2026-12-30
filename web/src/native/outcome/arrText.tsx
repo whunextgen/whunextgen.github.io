@@ -12,7 +12,8 @@ export interface ArrReg { id: string; cycle: string; current: boolean; project_i
   submission_id: string | null; submission_title: string | null; created_by_name: string | null; created_at: string; can_edit: boolean; can_decide: boolean; can_assign: boolean; can_link: boolean;
   claim_id: string | null; sponsor_id: string | null; sponsor_name: string | null; sponsor_tracks: string | null;
   declined: { name: string; note: string | null }[] | null; earlier: { user_id: string; name: string } | null; steps: Steps;
-  pool_title: string; venue: string; live: boolean; from_id: string | null; from_title: string | null; moved_to: string | null; moved_title: string | null; transfer_pool: string | null; reviewer_mode: ReviewerMode; reviewers: { user_id: string | null; name: string; left: number }[] | null }
+  pool_title: string; venue: string; live: boolean; from_id: string | null; from_title: string | null; moved_to: string | null; moved_title: string | null; transfer_pool: string | null; reviewer_mode: ReviewerMode; reviewers: { person_id?: string; user_id?: string; name: string; left?: number }[] | null;
+  reviewer: { person_id?: string; name: string; n?: number; cap: number } | null; can_reviewer: boolean }
 export type StepState = 'decide' | 'fix' | 'sponsor' | 'number' | 'todo' | 'changed' | 'checking' | 'check_fix' | 'done' | 'closed';
 export interface Steps { step: number | null; state: StepState; flow: number[]; number: number | null; link: string | null; can_number: boolean; can_check: boolean; can_judge: boolean;
   check: { status: 'pending' | 'passed' | 'returned'; items: string[]; submitted_by: string | null; submitted_at: string; decided_by: string | null; decided_at: string | null; note: string | null } | null }
@@ -22,15 +23,14 @@ export interface Person { id: string; name: string; rank_label: string }
 export const ST: Record<ArrReg['status'], string> = { pending: t('待决定'), approved: t('已通过'), returned: t('已退回，待修改'), moved: t('已换会'), withdrawn: t('已撤回'), expired: t('已结束') };
 // 走到第几步：谁看都是这一句。没有的步骤不数
 export const isAuthor = (m: ReviewerMode) => m === 'author', revName = (m: ReviewerMode) => (isAuthor(m) ? t('互审人') : t('担保人'));
-export const stepName = (n: number, m: ReviewerMode) => [t('允许投稿'), isAuthor(m) ? t('定互审人') : t('定担保人'), t('OpenReview 取号'), t('投前检查')][n - 1];
+export const stepName = (n: number, m: ReviewerMode) => [t('允许投稿'), isAuthor(m) ? t('填互审人') : t('定担保人'), t('OpenReview 取号'), t('投前检查')][n - 1];
 export const STATE: Record<StepState, string> = { decide: t('等中心决定'), fix: t('已退回，待修改'), sponsor: t('等中心分配'), number: t('等申请人填编号'), todo: t('等申请人提交'), changed: t('稿件信息改过，要重新提交'), checking: t('等中心负责人看'), check_fix: t('已退回，改好再提交'), done: t('已通过'), closed: '' };
 // 从别的池子转来、还有几项没填的，等的是申请人
-// 互审人由申请人自己在作者里选，没有「等中心定」这一步
-const selfPicked = (r: ArrReg) => isAuthor(r.reviewer_mode) && r.steps.state === 'sponsor';
-/** 给申请人看的几步：互审人自己选的，不单列 */
-export const shownFlow = (r: ArrReg) => r.steps.flow.filter((n) => n !== 2 || !isAuthor(r.reviewer_mode));
-export const stateOf = (r: ArrReg) => (selfPicked(r) ? ST.approved : r.steps.state === 'decide' && r.issues.some((x) => x.code === 'missing') ? t('等申请人补齐') : STATE[r.steps.state]);
-export const stepLine = (r: ArrReg) => { const s = r.steps; return selfPicked(r) ? ST.approved : s.step == null ? (r.moved_title ? t('已转到 {0}', { 0: r.moved_title }) : ST[r.status]) : s.state === 'done' ? (s.flow.length === 4 ? t('四步都已办完') : t('{0} 步都已办完', { 0: s.flow.length })) : t('第 {0} 步 {1}：{2}', { 0: s.flow.indexOf(s.step) + 1, 1: stepName(s.step, r.reviewer_mode), 2: stateOf(r) }); };
+export const stateOf = (r: ArrReg) => (r.steps.state === 'decide' && r.issues.some((x) => x.code === 'missing') ? t('等申请人补齐') : r.steps.state === 'sponsor' && isAuthor(r.reviewer_mode) ? t('等申请人填') : STATE[r.steps.state]);
+// 互审人是谁；看得到整个池子的人还看得到他一共填了几篇
+export const reviewerText = (r: ArrReg) => (!r.reviewer ? null : r.reviewer.n == null ? r.reviewer.name : t('{0} · 共 {1} 篇，最多 {2} 篇', { 0: r.reviewer.name, 1: r.reviewer.n, 2: r.reviewer.cap }));
+export const needReviewer = (r: ArrReg) => isAuthor(r.reviewer_mode) && !r.issues.some((x) => x.code === 'none_elig') && r.authors.some((a) => a.eligible);
+export const stepLine = (r: ArrReg) => { const s = r.steps; return s.step == null ? (r.moved_title ? t('已转到 {0}', { 0: r.moved_title }) : ST[r.status]) : s.state === 'done' ? (s.flow.length === 4 ? t('四步都已办完') : t('{0} 步都已办完', { 0: s.flow.length })) : t('第 {0} 步 {1}：{2}', { 0: s.flow.indexOf(s.step) + 1, 1: stepName(s.step, r.reviewer_mode), 2: stateOf(r) }); };
 export const stepSub = (r: ArrReg, rest: (string | null | false | undefined)[]) => <><span className="block text-foreground/80">{stepLine(r)}</span>{rest.filter(Boolean).join(' · ')}</>;
 export const num = (v: string | number | null | undefined) => (v == null ? '—' : String(Number(v)));
 export const ym = (v: string | null | undefined) => (v ?? '').slice(0, 7);
@@ -63,7 +63,7 @@ export const issueText = (x: Issue): string => {
     case 'clash': return t('{0}的审稿资格，和已通过的另一篇里填的不一样', { 0: x.who ?? '' });
     case 'inelig': return t('{0}没有审稿资格，已通过 {1} 篇，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'inelig_tight': return t('{0}没有审稿资格，已通过和待决定的共 {1} 篇，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
-    case 'none_elig': return x.cap ? t('作者都没有审稿资格：不用定互审人，但每位作者最多有 {0} 篇这样的稿子', { 0: x.cap }) : t('作者都没有审稿资格，不用定互审人');
+    case 'none_elig': return x.cap ? t('作者都没有审稿资格：不用填互审人，但每位作者最多有 {0} 篇这样的稿子', { 0: x.cap }) : t('作者都没有审稿资格，不用填互审人');
     case 'none': return t('{0}已有 {1} 篇作者都没有审稿资格的稿子，达到上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'none_tight': return t('{0}有 {1} 篇作者都没有审稿资格的稿子，超过上限 {2} 篇', { 0: x.who ?? '', 1: x.n ?? 0, 2: x.cap ?? 0 });
     case 'serve': return t('{0}署名到 {1} 篇，须担任审稿人', { 0: x.who ?? '', 1: x.n ?? 0 });

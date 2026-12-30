@@ -103,7 +103,7 @@ await raises(/秘书岗或中心负责人/, M, 'select finmeet_assign($1,$2,$3,$
 await raises(/会上或会后/, S, 'select finmeet_assign($1,$2,$3,$4,$5)', [S1, '虚构', F, '2026-12-20', null]);   // 还没开的会不能记
 await raises(/完成日期/, S, 'select finmeet_assign($1,$2,$3,$4,$5)', [S0, '虚构', F, null, null]);
 let rows = await fresh();
-const dmA = rows.filter((r) => r.user_id === F && /^财务人事会议交办：/.test(r.payload.text));
+const dmA = rows.filter((r) => r.user_id === F && /财务人事会议交给你办「/.test(r.payload.text));
 assert.equal(dmA.length, 1); n++;
 assert.match(dmA[0].payload.text, /「虚构事项甲：核对备用金」，12 月 15 日前完成/); n++;
 assert.equal(dmA[0].payload.url, `#/tasks/${A}`); n++;

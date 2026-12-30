@@ -65,7 +65,21 @@ for (const v of VS) { eq((await oldCols(v)).slice(0, C0[v].length), C0[v], `${v}
 eq((await as(O, 'select name, title, venue, current, live from api.arr_cycle')), [{ name: A1, title: 'ARR 2027 年 1 月', venue: 'ARR', current: true, live: true }], '只有显示的名字变了');
 eq(await cap(A1), [{ name: '虚构老师甲', cap: 20, approved: 1, pending: 1, remaining: 19 }], '名额照设置里的带过来');
 eq([(await row(a1)).steps.state, (await row(a1)).steps.flow, (await as(O, "select jsonb_array_length(rules->'tracks') t, jsonb_array_length(rules->'items') i from api.arr_cycle"))[0]], ['done', [1, 2, 3, 4], { t: 30, i: 10 }], '四步、方向和十项检查照旧');
-for (const f of files.filter((x) => x > FILE)) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+for (const f of files.filter((x) => x > FILE && x < '0790')) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+// 0790–0792 上线：以前开的 ICML 池子，检查项「互审人」写着「中心定的这位」的改过来，别的字不动；自己改过的不动；以前定好的互审人留着
+const LATE = files.filter((x) => x >= '0790'), late = async () => { for (const f of LATE) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8')); };
+await db.exec('begin');
+{ const z1 = await call(D, 'save_arr_pool', { from: 'ICML' }), z2 = await call(D, 'save_arr_pool', { from: 'ICML', rules: { venue: '虚构会', title: '虚构会 2028' } });
+  const OLD = '投稿表里填的就是中心定的这位，本人知道要在 2 月 24 日到 3 月 16 日审稿。', it = async (c) => q('select id, code, label, explain, ord from arr_pool_item where cycle=$1 order by id', [c]);
+  await q("update arr_pool_item set explain='请核对：投稿表里填的就是中心定的这位，虚构补充' where cycle=$1 and label='互审人'", [z2]);
+  const was1 = await it(z1), was2 = await it(z2); eq(was1.filter((x) => x.explain === OLD).length, 1);
+  const zr = await call(SEC, 'register_arr', { contact: '外校联系人', title: '虚构以前的稿', track: 'x', authors: [{ person_id: pO, eligible: true }, { name: '外校旧人', eligible: true }], tracked: false, resub: false, pool: z1 });
+  await call(D, 'decide_arr', { id: zr, verdict: 'approve' }); const zc = await call(D, 'assign_arr', { registration: zr, sponsor_name: '外校旧人' });
+  await late(); await late();
+  const now1 = was1.map((x) => (x.explain === OLD ? { ...x, explain: OLD.replace('就是中心定的这位', '和正则里填的是同一位') } : x)); eq(await it(z1), now1, '只换那半句'); eq(await it(z2), was2, '改过的不动');
+  ok((await one("select rules::text t from arr_preset where code='ICML'")).t.includes('投稿表里填的和正则里填的是同一位，本人知道要在 2 月 24 日到 3 月 16 日审稿。') && !(await one("select 1 from arr_preset where rules::text like '%中心定的这位%'")), '预设也改了');
+  eq([(await row(zr)).reviewer, (await one('select id, status from arr_claim where reg_id=$1', [zr]))], [{ name: '外校旧人', n: 1, cap: 6 }, { id: zc, status: 'agreed' }], '以前定好的留着，算进篇数'); }
+await db.exec('rollback'); await late();
 
 // ---------- 二、开 ICML：两个池子同时开着 ----------
 for (const u of [HR, SEC, O, PA]) await no('只有中心负责人能开', /由中心负责人开启/, u, 'save_arr_pool', { from: 'ICML' });
@@ -96,18 +110,52 @@ eq((await as(D, 'select title, kind_label, ref_link from api.center_decision whe
 await call(D, 'withdraw_arr_registration', { id: i3 });
 
 // ---------- 三、ICML 的规则 ----------
-// 互审人：从这篇有资格的作者里定，一人 6 篇，不走担保人名单，不发通知，不占 ARR 担保名额
-const box = async () => (await one("select count(*)::int c from feishu_outbox where payload::text ~ 'ARR|ICML|KDD|互审|换会|投稿池|申请'")).c, b0 = await box();
-eq((await row(i1)).reviewers, [{ user_id: O, name: '虚构负责人', left: 6 }, { user_id: PA, name: '虚构老师甲', left: 6 }], '能定的人');
-await no('不是作者不行', /有审稿资格的作者里选/, D, 'assign_arr', { registration: i1, sponsor: S });
-const j1 = await call(D, 'assign_arr', { registration: i1, sponsor: O });
-eq([(await row(i1)).sponsor_name, (await row(i1)).steps.state, (await as(D, 'select remaining from api.arr_sponsor'))[0].remaining, await box()], ['虚构负责人', 'number', 1, b0], '定了互审人');
-for (let i = 0; i < 6; i++) { const id = await icml(SEC, null, [e('外校常客', true), e(`外校甲${i}`, true)]); await pass(id); await call(D, 'assign_arr', { registration: id, sponsor_name: '外校常客' }); }
+// 互审人（0792）：申请人自己从有资格的作者里填，中心不分配；一人 6 篇，不占 ARR 担保名额
+const msgs = async (u) => (await q("select level, payload->>'text' t, payload->>'url' u, status from feishu_outbox where user_id=$1 and src='submission' order by id", [u]));
+const about = async (u, re) => (await msgs(u)).filter((x) => re.test(x.t));
+const rev = async (id, uid = D) => (await row(id, uid)).reviewer?.name ?? null, set = (uid, id, who) => call(uid, 'set_arr_reviewer', { id, ...who });
+eq([(await row(i1)).steps.state, (await row(i1)).can_reviewer, (await row(i1, O)).can_reviewer, (await row(i1)).can_assign], ['sponsor', true, true, false], '没填也能通过，停在第 2 步，中心没有要分配的');
+eq((await about(O, /虚构稿 1|ICML/)).at(-1), { level: 'action', t: '你 12 月 30 日交的「ICML 2027」投稿申请通过了，请从有审稿资格的作者里填一位互审人。', u: '#/outcome/arr/' + i1, status: 'queued' }, '通过了还没填的，是要申请人办的');
+eq([(await row(i1)).reviewers, (await row(i1, O)).reviewers], [[{ person_id: pO, user_id: O, name: '虚构负责人', left: 6 }, { person_id: pA, user_id: PA, name: '虚构老师甲', left: 6 }], [{ person_id: pO, user_id: O, name: '虚构负责人' }, { person_id: pA, user_id: PA, name: '虚构老师甲' }]], '能填的人；各人还剩几篇不给申请人看');
+await no('没填不能登记编号', /先填互审人/, O, 'record_arr_number', { id: i1, number: 11 });
+await no('中心不能分配', /互审人由申请人在申请里自己填，不用中心分配/, D, 'assign_arr', { registration: i1, sponsor: O });
+await no('不是作者不行', /互审人要从这篇稿子的作者里选/, O, 'set_arr_reviewer', { id: i1, name: '虚构担保人' });
+for (const u of [O2, X, HR]) await no('别人不能填', /不存在，或你没有权限|由申请的负责人填/, u, 'set_arr_reviewer', { id: i1, person: pO });
+await set(O, i1, { person: pO });
+eq([await rev(i1), await rev(i1, O), (await row(i1)).reviewer.n, (await row(i1, O)).reviewer.n, (await row(i1)).status, (await row(i1)).steps.state, (await as(D, 'select remaining from api.arr_sponsor'))[0].remaining], ['虚构负责人', '虚构负责人', 1, undefined, 'approved', 'number', 1], '填了就生效，不用重新决定；中心看得到篇数');
+eq([(await about(O, /填一位互审人/)).at(-1).status, (await about(O, /你被填为/)).length], ['log', 0], '填好了，「还没填」不再发；填自己的不通知自己');
+// 换人：换过谁有记录，被填的人收到一次知会，换下来还没发的不发
+await set(O, i1, { person: pA });
+eq((await about(PA, /互审人/)), [{ level: 'info', t: '你被填为《虚构稿 1》的 ICML 互审人，2 月 24 日到 3 月 16 日审稿。', u: '#/outcome/arr/' + i1, status: 'held' }], '告诉被填的人');
+await set(O, i1, { person: pA }); eq((await about(PA, /互审人/)).length, 1, '再存一次不重发');
+await set(O, i1, { person: pO }); eq([(await about(PA, /互审人/)).map((x) => x.status), (await q("select note from arr_claim where reg_id=$1 and status='withdrawn' order by asked_at", [i1])).length], [['log'], 2], '换下来的不发，记录都在');
+await set(O, i1, { person: pA }); await q("update feishu_outbox set status='sent' where payload->>'text' like '你被填为%' and status='held'"); await set(O, i1, { person: pO }); eq((await about(PA, /你不再是/)).map((x) => [x.level, x.t]), [['info', '你不再是《虚构稿 1》的互审人。']], '通知过的再说一声');
+// 在申请表里填：authors 里那一位写 reviewer；没写这个键的旧写法，原来填的不动；只改互审人，通过仍然有效
+const edit1 = (authors, o = {}) => call(O, 'register_arr', { id: i1, project: U1, title: '虚构稿 1', track: 'Deep Learning', authors, tracked: true, ...o });
+await edit1([P(pO, true), P(pA, true)]); eq([await rev(i1), (await row(i1)).status], ['虚构负责人', 'approved'], '旧写法，不动');
+await edit1([{ ...P(pO, true), reviewer: false }, { ...P(pA, true), reviewer: true }]); eq([await rev(i1), (await row(i1)).status], ['虚构老师甲', 'approved'], '只换互审人');
+await no('只填一位', /互审人只填一位/, O, 'register_arr', { id: i1, project: U1, title: '虚构稿 1', track: 'Deep Learning', authors: [{ ...P(pO, true), reviewer: true }, { ...P(pA, true), reviewer: true }], tracked: true });
+await no('没有资格的不行', /虚构负责人 没有标「有审稿资格」，不能填为互审人/, O, 'register_arr', { id: i1, project: U1, title: '虚构稿 1', track: 'Deep Learning', authors: [{ ...P(pO, false), reviewer: true }, P(pA, true)], tracked: true });
+await edit1([{ ...P(pO, true), reviewer: false }, { ...P(pA, true), reviewer: false }]); eq([await rev(i1), (await row(i1)).steps.state], [null, 'sponsor'], '去掉');
+await no('空的不行', /请选择互审人/, O, 'set_arr_reviewer', { id: i1 });
+// 改作者要重新决定，互审人还是作者就留着，不是了就退出来
+await set(O, i1, { person: pO }); await edit1([P(pA, true), P(pO, true)]); eq([(await row(i1)).status, await rev(i1)], ['pending', '虚构负责人'], '调了作者先后');
+ok(/互审人：虚构负责人（在这个投稿池里共 1 篇，一个人最多 6 篇）/.test((await as(D, 'select body from api.center_decision where ref_id=$1 and status=\'open\'', [i1]))[0].body), '决定时看得到是谁、几篇');
+await edit1([P(pO, false), P(pA, true)]); eq(await rev(i1), null, '没有资格了，退出来'); ok(/互审人：还没填/.test((await as(D, 'select body from api.center_decision where ref_id=$1 and status=\'open\'', [i1]))[0].body));
+await edit1([P(pO, true), P(pA, true)]); await set(O, i1, { person: pO }); eq((await as(D, "select 1 from api.center_decision where ref_id=$1 and status='open'", [i1])).length, 1, '不另送一份');
+await call(D, 'decide_arr', { id: i1, verdict: 'return', note: '虚构：补一句' }); eq(await rev(i1), '虚构负责人', '退回的留着'); await edit1([P(pO, true), P(pA, true)]); await pass(i1); eq([await rev(i1), (await row(i1)).steps.state], ['虚构负责人', 'number']);
+eq((await about(O, /通过了/)).at(-1).level, 'info', '填好了再通过的，是知会');
+// 一个人最多 6 篇：待决定、已通过、已退回的都算，按人数；系统外的按名字，写法里的空格不算
+const reg6 = [];
+for (let i = 0; i < 6; i++) { reg6.push(await icml(SEC, null, [{ ...e('外校常客', true), reviewer: true }, e(`外校甲${i}`, true)])); if (i < 4) await pass(reg6[i]); }
+await call(D, 'decide_arr', { id: reg6[5], verdict: 'return', note: 'x' });
 const s7 = await icml(SEC, null, [e('外校 常客', true), e('外校乙', true)]);
-eq((await row(s7)).issues.filter((x) => x.code === 'serve').map((x) => [x.who, x.n, x.block]), [['外校 常客', 7, false]], '3 篇以上要担任审稿人：提醒');
-await pass(s7);
-await no('第 7 篇不能再当互审人', /已经互审 6 篇，一个人最多 6 篇/, D, 'assign_arr', { registration: s7, sponsor_name: '外校常客' });
-await call(D, 'assign_arr', { registration: s7, sponsor_name: '外校乙' });
+await no('第 7 篇不行', /外校 常客 在「ICML 2027」已经是 6 篇的互审人，一个人最多 6 篇，请换一位/, SEC, 'set_arr_reviewer', { id: s7, name: '外校常客' });
+await no('申请表里也不行', /已经是 6 篇的互审人/, SEC, 'register_arr', { contact: 'x', title: 'x', track: 'y', authors: [{ ...e('外校常客', true), reviewer: true }], tracked: false, pool: IC });
+await pass(reg6[4]); eq((await row(s7)).issues.filter((x) => x.code === 'serve').map((x) => [x.who, x.n, x.block]), [['外校 常客', 6, false]], '3 篇以上要担任审稿人：提醒');
+await call(SEC, 'withdraw_arr_registration', { id: reg6[5] }); await set(SEC, s7, { name: '外校常客' }); eq([await rev(s7), (await row(s7)).reviewer.n], ['外校 常客', 6], '撤回一篇，腾出来一篇');
+await set(SEC, s7, { name: '外校乙' }); await pass(s7);
+eq((await one("select prosrc ~ 'from arr_cycle where name = r.cycle for no key update' v from pg_proc where proname='arr_set_reviewer'")).v, true, '数之前先锁投稿池那一行');
 // 没有资格的作者最多 2 篇
 const ine = []; for (let i = 0; i < 3; i++) ine.push(await icml(SEC, null, [e('外校新人', false), e(`外校丙${i}`, true)]));
 eq((await row(ine[0])).issues.map((x) => [x.code, x.n]), [['inelig_tight', 3]], '待定的加起来超了先提醒'); eq((await row(ine[0], SEC)).issues, [], '不告诉别人');
@@ -121,16 +169,16 @@ const no1 = await icml(SEC, null, [e('外校丁', false), e('外校戊', false)]
 eq((await row(no1, SEC)).issues.map((x) => x.code), ['none_elig'], '申请人看得到这一条说明');
 await pass(no1);
 eq([(await row(no1)).can_assign, (await row(no1)).steps.flow, (await row(no1)).steps.state], [false, [1, 3, 4], 'number'], '跳过互审人');
-await no('不用定', /这篇不用定互审人/, D, 'assign_arr', { registration: no1, sponsor_name: '外校丁' });
+await no('不用填', /没有标「有审稿资格」/, SEC, 'set_arr_reviewer', { id: no1, name: '外校丁' }); eq([(await row(no1, SEC)).can_reviewer, (await row(no1, SEC)).reviewers], [false, null], '都没有资格的，没有可填的'); await call(SEC, 'record_arr_number', { id: no1, number: 77 }); ok(true, '不填也能登记编号');
 await no('每人只能有 1 篇', /外校丁 已有 1 篇作者都没有审稿资格的稿子，达到上限 1 篇/, D, 'decide_arr', { id: no2, verdict: 'approve' });
 await call(SEC, 'register_arr', { id: no2, contact: '外校联系人', title: 'x', track: 'y', authors: [e('外校己', false), e('外校庚', false)], tracked: false }); await pass(no2); ok(true, '换成别的作者就可以');
 // 每人最多几篇：没有盯的人也按会里的上限
 eq((await one("select rules->>'author_cap' c from arr_preset where code='ICML'")).c, '20', '预设是 20 篇');
-await call(D, 'save_arr_pool', { name: IC, rules: { author_cap: 7 } });
+await call(D, 'save_arr_pool', { name: IC, rules: { author_cap: 6 } });
 const s8 = await icml(SEC, null, [e('外校常客', true)]);
-await no('每人最多几篇按池子定', /外校常客 这一轮已通过 7 篇，达到上限 7 篇/, D, 'decide_arr', { id: s8, verdict: 'approve' });
+await no('每人最多几篇按池子定', /外校常客 这一轮已通过 6 篇，达到上限 6 篇/, D, 'decide_arr', { id: s8, verdict: 'approve' });
 await call(D, 'save_arr_pool', { name: IC, rules: { author_cap: 20 } });
-for (let i = 7; i < 20; i++) await pass(await icml(SEC, null, [e('外校常客', true)]));
+for (let i = 6; i < 20; i++) await pass(await icml(SEC, null, [e('外校常客', true)]));
 await no('第 21 篇不行', /外校常客 这一轮已通过 20 篇，达到上限 20 篇/, D, 'decide_arr', { id: s8, verdict: 'approve' });
 // 取号、检查
 const items = ic.rules.items.map((x) => x.code), anon = ic.rules.items.find((x) => x.label === '匿名').code;
@@ -143,7 +191,7 @@ await call(D, 'save_arr_pool', { name: IC, rules: { items: [...ic.rules.items.ma
 eq((await as(O, 'select rules from api.arr_cycle where name=$1', [IC]))[0].rules.items.slice(0, 9).map((x) => x.code), items, '加一项，原来各项的编号不变');
 // 投出以后自动对上；不影响 ARR
 await one("insert into submission(project_id,venue,cycle,title,source) values($1,'ICML 2027','2027-01-01','投出的稿','manual') returning id", [U1]);
-eq([(await row(i1)).submission_title, (await row(a1)).submission_id, (await one('select submission_id is not null s from arr_claim where id=$1', [j1])).s], ['投出的稿', null, true], '按会和年月对上');
+eq([(await row(i1)).submission_title, (await row(a1)).submission_id, (await one('select submission_id is not null s from arr_claim where status=\'agreed\' and reg_id=$1', [i1])).s], ['投出的稿', null, true], '按会和年月对上');
 // 担保得币只算 ARR
 await db.exec("update coin_task_setting set since = now() - interval '1 day'");
 await q("update arr_cycle set deadline = now() - interval '1 day'"); await q("update arr_claim set decided_at = now() where status = 'agreed'");
@@ -203,7 +251,7 @@ eq([await ids(PA, A1), await ids(PA, KD), await ids(PB, KD), (await cap(KD, PA))
 ok(await ids(PB, A1) < await all(A1), '乙不是 ARR 盯的，看不到 ARR 全部'); eq((await as(PB, 'select 1 from api.arr_cap')).length, 0, '也看不到 ARR 的名额');
 eq((await as(D, 'select name from api.arr_cap')).map((x) => x.name), ['虚构老师甲'], 'ARR 的名单里没有只为别的会加的人');
 eq([await row(i1, O2), await row(i1, X), (await as(O2, 'select 1 from api.center_decision where ref_id=$1', [i1])).length], [undefined, undefined, 0], '别的研究单元看不到');
-eq([(await row(i1, O)).issues.length, (await row(i1, O)).reviewers, (await row(i1, O)).claim_id, (await cap(IC, O)).length], [0, null, null, 0], '自己的看得到，看不到名额和分配');
+eq([(await row(i1, O)).issues.length, (await row(i1, O)).claim_id, (await cap(IC, O)).length], [0, null, 0], '自己的看得到，看不到名额和分配');
 const none = '00000000-0000-4000-8000-000000000000';
 for (const u of [O, O2, SEC, HR, PA, X]) for (const [fn, body] of [['decide_arr', { id: i1, verdict: 'approve' }], ['transfer_arr', { id: i1, pool: IC }], ['assign_arr', { registration: i1, sponsor: O }], ['decide_arr_check', { id: i1, pass: true }], ['save_arr_pool', { name: IC, rules: {} }]]) await no(`${fn} 只有中心负责人`, /中心负责人/, u, fn, body);
 for (const [fn, body] of [['record_arr_number', { number: 5 }], ['submit_arr_check', { items: [] }], ['withdraw_arr_registration', {}], ['register_arr', { title: 'x' }]]) { const m = await err(O2, text(fn), args(fn, { ...body, id: i1 })); ok(m && m === await err(O2, text(fn), args(fn, { ...body, id: none })), `${fn}：看不到的和不存在的报错一样`); }
@@ -211,9 +259,19 @@ eq((await as(PA, "select 1 from api.audit_log where entity in ('arr_registration
 const secret = await icml(O, U3, [P(pO, true)], { title: '机密题目' }); let read = 0;
 for (const u of [O2, HR, SEC, X, AUD, S]) for (const v of VIEWS) { let s; try { s = JSON.stringify(await as(u, `select * from api."${v}"`)); } catch { continue; } read++; assert.ok(!s.includes('机密题目') && !s.includes(secret), `api.${v} 透露了别人的申请`); }
 ok(read > 500, `视图读了 ${read} 次`);
-for (const f of ["arr_transfer($1::uuid, 'x')", 'arr_send($1::uuid, null)', 'arr_reg_issues($1::uuid)', "arr_assign_author($1::uuid, null, 'x')"]) ok(/permission denied/.test(await err(O, `select ${f}`, [i1])), `${f} 不对外`);
-eq(await box(), b0, '全程没有新的通知'); eq((await one("select count(*)::int c from todo_kind where kind like 'arr%'")).c, 1, '没有新的待办');
-await call(O, 'decline_arr', { id: j1, note: '排满了' }); eq((await row(i1)).steps.state, 'sponsor', '互审人做不了，回到第 2 步');
+for (const f of ["arr_transfer($1::uuid, 'x')", 'arr_send($1::uuid, null)', 'arr_reg_issues($1::uuid)', "arr_set_reviewer($1::uuid, null, 'x')", "arr_sync_reviewer($1::uuid, true, null, 'x')"]) ok(/permission denied/.test(await err(O, `select ${f}`, [i1])), `${f} 不对外`);
+eq((await one("select count(*)::int c from feishu_outbox where src='submission' and (user_id is null or target in ('group','assist'))")).c, 0, '投稿的消息都是私信'); eq((await one("select count(*)::int c from todo_kind where kind like 'arr%'")).c, 1, '没有新的待办');
+// 登记编号以后换不了；本人做不了的，编号登记以前请申请人另填
+{ const num = (await row(i1)).steps.number, cid = async () => (await one("select id from arr_claim where reg_id=$1 and status='agreed'", [i1])).id;
+  if (num == null) await call(O, 'record_arr_number', { id: i1, number: 4321 });
+  await no('登记以后不能换', /投稿编号已经登记，互审人不能再换/, D, 'set_arr_reviewer', { id: i1, person: pA }); eq((await row(i1, O)).can_reviewer, false);
+  await no('也不能去掉', /投稿编号已经登记，互审人 虚构负责人 要留在作者里/, D, 'register_arr', { id: i1, project: U1, title: 'x', track: 'y', authors: [P(pO, false), P(pA, true)], tracked: true });
+  await no('本人也退不了', /投稿编号已经登记/, O, 'decline_arr', { id: await cid(), note: '排满了' });
+  await q('update arr_registration set or_number=null, or_forum=null where id=$1', [i1]); await set(D, i1, { person: pA });
+  await no('撤回也不走担保那条', /互审人由申请人自己换/, D, 'withdraw_arr', { id: await cid() });
+  await call(PA, 'decline_arr', { id: await cid(), note: '排满了' });
+  eq([(await row(i1)).steps.state, (await row(i1, O)).declined], ['sponsor', [{ name: '虚构老师甲', note: '排满了' }]], '做不了，回到第 2 步，申请人看得到原因');
+  eq((await about(O, /做不了/)).at(-1), { level: 'action', t: '虚构老师甲 做不了《虚构稿 1》的互审人，请另填一位，原因点开看。', u: '#/outcome/arr/' + i1, status: (await about(O, /做不了/)).at(-1).status }, '请申请人另填'); }
 
 // ---------- 七、旧写法 ----------
 eq(RPC.register_arr.slice(0, 14).map((x) => x[0]), ['id', 'project', 'contact', 'title', 'track', 'authors', 'tracked', 'resub', 'prev_cycle', 'prev_score', 'prev_none', 'prev_mean', 'keep_reviewers', 'keep_ac'], '原来的参数和次序没动');
@@ -243,7 +301,7 @@ eq([(await one('select arr_current() c')).c, (await as(D, 'select name, cap, act
 
 // ---------- 九、有数据以后再重跑 ----------
 const whole = async () => [await tables(), await q('select * from arr_cycle order by name'), await q('select cycle, tracked_id, cap from arr_pool_cap order by 1, 2'), await q('select * from arr_pool_item order by id')], w0 = await whole();
-for (let i = 0; i < 2; i++) await db.exec(sql0789); eq(await whole(), w0, '再跑两遍，什么都没变');
+for (let i = 0; i < 2; i++) await late(); eq(await whole(), w0, '0790 以后的再跑两遍，什么都没变');
 ok(!/^\s*(begin|commit|rollback|end|start transaction)\s*;|^\s*\\|concurrently/im.test(sql0789), '迁移里没有事务语句');
 console.log(`投稿池：${n} 项通过`);
 process.exit(0);

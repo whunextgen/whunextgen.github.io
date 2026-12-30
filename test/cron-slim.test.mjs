@@ -113,7 +113,7 @@ r = await run();
 assert.equal(r.hourly, true, '下一个小时再兜底'); n++;
 
 // ---------- 九、通知、异步事件、叫醒白名单、身份 ----------
-await q("insert into feishu_outbox (target, payload, user_id) values ('on_demo_a', '{\"text\":\"虚构通知\"}', $1)", [U]);
+await q("insert into feishu_outbox (target, payload, user_id) values ('on_demo_a', '{\"text\":\"虚构通知\",\"level\":\"system:urgent\"}', $1)", [U]);
 assert.equal((await run()).outbox, true, '有要发的通知'); n++;
 await q("select cron_wake('siteChangeSync')");
 await q("select cron_wake('coin_tick')");

@@ -32,7 +32,7 @@ const gone = (s) => call(null, 'select calendar_event_gone($1)', [s]);
 const sess = async (id) => (await q("select status, cal_event_id, cal_url, cal_gone_at, cfp_sent_at, to_char(starts_at at time zone 'Asia/Shanghai','MM-DD HH24:MI') st, to_char(cfp_until at time zone 'Asia/Shanghai','MM-DD HH24:MI') cfp from meeting_session where id = $1", [id]))[0];
 const bound = async (p) => (await q('select session_id from snapshot_pitch where id = $1', [p]))[0].session_id;
 let seen = 0;
-const cancels = async () => { const r = await q("select id, payload->>'text' t from feishu_outbox where id > $1 order by id", [seen]); if (r.length) seen = Number(r.at(-1).id); return r.filter((x) => /^研讨会取消：.*「金融」/.test(x.t)); };
+const cancels = async () => { const r = await q("select id, payload->>'text' t from feishu_outbox where id > $1 order by id", [seen]); if (r.length) seen = Number(r.at(-1).id); return r.filter((x) => /^「金融」研讨会取消，原定/.test(x.t)); };
 
 // ---------- 原来每周五 20:00，日历上读进来 ----------
 await pull([ev('demo_finA_1204', '2026-12-04', '20:00', { url: 'https://vc.feishu.cn/j/111111111' }), ev('demo_finA_1211', '2026-12-11', '20:00'), ev('demo_finA_1218', '2026-12-18', '20:00')]);

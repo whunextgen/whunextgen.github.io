@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { rpc, useViews, type Me, type RuleParam, type TaskType } from '../api';
 import { ActionDialog, Loading, can, type Field } from '../ui';
 import { t } from '../i18n';
-import { DailyCardAdmin } from './System';
+import { NoticeLevelStat } from './System';
 
 // 设置 › 规则参数（0403）：助理轮转、财务人事会议、任务的规则写成参数，在这里看和改（有 rule.param 权限的人能改）；任务类型也在这里定
-// 0510：各类起始日期（日常任务、只看签到、阶段稿提醒、排期通知、研讨会议程）也在这里；页尾是每日卡片的总开关和预览（中心负责人）
+// 0510：各类起始日期（日常任务、只看签到、阶段稿提醒、排期通知、研讨会议程）也在这里；页尾是各系统通知级别的条数（中心负责人）
 const show = (p: RuleParam) => {
   if (p.kind === 'bool') return p.value === true ? t('开') : t('关');
   if (p.kind === 'date') return typeof p.value === 'string' ? p.value.slice(0, 10) : t('未设');
@@ -55,7 +55,7 @@ export function RuleParamsPage({ me }: { me: Me }) {
             {edit && <td className="r"><button className="sm ghost" onClick={() => editType(x)}>{t('修改')}</button></td>}</tr>)}</tbody>
         </table></div>
       </section>
-      <DailyCardAdmin me={me} />
+      <NoticeLevelStat me={me} />
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={t('保存')} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </div>
   );

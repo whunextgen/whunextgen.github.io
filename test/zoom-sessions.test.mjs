@@ -37,7 +37,7 @@ await pull([ev({ zoom_id: '89971825322', zoom_url: null, zoom_pwd: '123456' })])
 s = await sess();
 assert.deepEqual([s.cal_url, s.zoom_id, s.zoom_pwd], ['https://zoom.us/j/89971825322', '89971825322', '123456']); n++;
 let rows = await q('select id, target, payload from feishu_outbox where id > $1 order by id', [before]);
-assert.equal(rows.filter((r) => /时间更改/.test(r.payload.text)).length, 0); n++;
+assert.equal(rows.filter((r) => /改到 .*原定/.test(r.payload.text)).length, 0); n++;
 assert.deepEqual(rows.map((r) => Number(r.payload.edit_of)).sort(), [cfp.id, legacy].sort()); n++;          // 新旧两条都对上
 assert.match((await q('select payload from feishu_outbox where id = $1', [cfp.id]))[0].payload.text, /vc\.feishu\.cn/); n++;   // 发送中那条的原 payload 没被改掉
 await q("update feishu_outbox set status='sent', sent_at=now() where id=$1", [cfp.id]);

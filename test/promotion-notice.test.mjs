@@ -96,7 +96,7 @@ const groupIds = (await q("select id from feishu_outbox where (target in ('group
 assert.deepEqual(log.map((r) => r.id), groupIds); n++;
 assert.ok(log.every((r) => !String(r.target).startsWith('on_'))); n++;
 const sys = log.find((r) => r.title === '双周表登记情况：虚构');
-assert.deepEqual([sys.manual, sys.chat_name, sys.status, sys.user_name, sys.promotion_seq], [false, '中心全员群', 'queued', null, null]); n++;
+assert.deepEqual([sys.manual, sys.chat_name, sys.status, sys.user_name, sys.promotion_seq], [false, '中心全员群', 'log', null, null]); n++;
 const chat = log.find((r) => r.target === 'oc_fakechat0001');
 assert.deepEqual([chat.chat_name, chat.status, chat.last_error], ['虚构兴趣群', 'failed', '虚构错误']); n++;
 const l1 = log.find((r) => r.promotion_seq === s1);

@@ -62,7 +62,7 @@ assert.equal(ts[0].type, 'gh_issue'); assert.equal(ts[0].assignee, A); assert.eq
 assert.match(ts[0].title, /^GitHub 议题 #301 示例议题 301/); n++;
 let dm = await fresh(A);
 assert.equal(dm.length, 1); n++;
-assert.match(dm[0].payload.text, /GitHub 议题 #301「示例议题 301」指派给你，开始计时：12月16日（周三）09:00 前完成/); n++;
+assert.match(dm[0].payload.text, /GitHub 议题 #301「示例议题 301」指派给你，12月16日（周三）09:00 前完成/); n++;
 // 正则里不能手动办结、撤销，也不能手动建这一类
 await raises(/随 GitHub 议题办理/, A, 'select finish_task($1, null)', [ts[0].id]);
 await raises(/随 GitHub 议题办理/, D, 'select cancel_task($1, $2)', [ts[0].id, '不要了']);
@@ -103,7 +103,7 @@ assert.equal(await bal(A), before - 20); n++;
 assert.equal((await q("select count(*)::int c from coin_ledger where user_id = $1 and kind = 'adjust' and amount = -20", [A]))[0].c, 1); n++;
 dm = await fresh(A);
 assert.ok(dm.some((x) => /^名义币收回 20：议题 #301 按期完成，议题 #301 重新打开，那次完成作废/.test(x.payload.text))); n++;
-assert.ok(dm.some((x) => /GitHub 议题 #301「示例议题 301」指派给你，开始计时/.test(x.payload.text))); n++;
+assert.ok(dm.some((x) => /GitHub 议题 #301「示例议题 301」指派给你，/.test(x.payload.text))); n++;
 ts = await ghTask(301);
 assert.deepEqual(ts.map((x) => x.status), ['cancelled', 'open']); n++;
 assert.equal(ts[0].close_note, '议题重新打开，那次完成作废'); n++;

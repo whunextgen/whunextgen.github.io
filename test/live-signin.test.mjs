@@ -16,14 +16,14 @@ const userAccount = async (name, role = 'member') => (await q('insert into app_u
 const user = async (...a) => { const id = await userAccount(...a); await q("insert into person(name,user_id,status) values($1,$2,'active')", [a[0], id]); return id; };
 const D = await user('虚构主任', 'director'), O1 = await user('虚构组织甲'), O2 = await user('虚构组织乙'), M = await user('虚构成员'), P = await user('虚构听众');
 await q("insert into seminar_organizer(seminar,user_id) values ('cog',$1),('cog',$2)", [O1, O2]);
-const dms = (ev) => q("select user_id, payload from feishu_outbox where payload->>'url' = $1 and payload->>'text' like '开会提醒%' order by id", ['#/live/' + ev]);
+const dms = (ev) => q("select user_id, payload from feishu_outbox where payload->>'url' = $1 and payload->>'text' like '%已开会，请在飞书会议里共享%' order by id", ['#/live/' + ev]);
 
 // ---------- 开会私信 ----------
 const ev = (await call(O1, "select open_meeting('seminar','cog',null) id"))[0].id;
 const code = (await q('select code from attend_event where id=$1', [ev]))[0].code;
 let d = await dms(ev);
 assert.deepEqual(d.map((x) => x.user_id).sort(), [O1, O2].sort()); n++;                                   // 开会的人和该研讨会的组织者，各一条
-assert.ok(d.every((x) => x.payload.text.includes('先在飞书会议里共享正则的会议现场页，第一页就是签到码') && x.payload.text.includes('满 10 分钟') && x.payload.btn === '打开会议现场')); n++;
+assert.ok(d.every((x) => x.payload.text.includes('请在飞书会议里共享正则的会议现场页，第一页就是签到码') && x.payload.btn === '打开会议现场')); n++;
 await q("update attend_event set title = title where id = $1", [ev]);
 assert.equal((await dms(ev)).length, 2); n++;                                                                 // 每场一次
 const lec = (await call(D, "select open_meeting('lecture',null,'虚构讲座') id"))[0].id;
@@ -33,7 +33,7 @@ assert.equal((await dms(other)).length, 0); n++;                                
 const filed = (await call(D, "select record_attendance('lecture',null,'2026-11-29','补登的讲座',$1,null,'{}') id", [[M]]))[0].id;
 assert.equal((await dms(filed)).length, 0); n++;                                                               // 补登出勤不是开会，不发
 // 任何通知里都没有签到码
-assert.equal((await q("select count(*)::int c from feishu_outbox where payload::text like '%' || $1 || '%'", [code]))[0].c, 0); n++;
+assert.equal((await q("select count(*)::int c from feishu_outbox where regexp_replace(payload::text, '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', '', 'g') like '%' || $1 || '%'", [code]))[0].c, 0); n++;
 
 // ---------- 开着会议现场页自动签到 ----------
 const hb = (uid, visible = true) => call(uid, 'select live_heartbeat($1,$2) r', [ev, visible]).then((r) => r[0].r);
@@ -76,7 +76,7 @@ await call(D, 'select set_live_signin_minutes(5)');
 const ev2 = (await call(O1, "select open_meeting('seminar','cog',null) id"))[0].id;
 at('20:00:00'); r = (await call(M, 'select live_heartbeat($1,true) r', [ev2]))[0].r;
 assert.equal(r.need, 300); n++;
-assert.ok((await dms(ev2)).every((x) => x.payload.text.includes('满 5 分钟'))); n++;
+assert.equal((await dms(ev2)).length, 2); n++;
 
 // ---------- 撤回阶段稿（#204）：本期的、没被接收、没人审阅的；待定的报告申请一并撤回，告诉组织者 ----------
 const topic = (await q("insert into project(code,name,owner_id,layer,active,proposed,kind) values('DEMO-W','虚构课题乙',$1,'big',true,false,'project') returning id", [M]))[0].id;

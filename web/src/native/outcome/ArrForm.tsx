@@ -10,7 +10,7 @@ import type { ArrCycle, PoolItem } from '../../arr';
 import { type Act, ActHost, Button, Checkbox, Facts, type Field, FieldError, FieldHint, FieldInput, Fold, FormSheet, Group, Input, ListRow, Loading, Note, notify, Segmented, type Step, StepStrip } from '../kit';
 import { CloseIcon, SortDownIcon, SortUpIcon } from '../icons';
 import { authorKey, errorField, prefill, type Author } from './applyCore';
-import { type ArrReg, type Person, type Prev, arrDue, at, issueText, num, poolDates, shownFlow, stateOf, stepLine, stepName, trackName, ym } from './arrText';
+import { type ArrReg, type Person, type Prev, arrDue, at, issueText, num, isAuthor, poolDates, stateOf, stepLine, stepName, trackName, ym } from './arrText';
 
 export interface ApplyUnit { id: string; name: string; owner_id?: string | null; owner_name?: string | null; aldine_main?: string | null }
 
@@ -56,6 +56,22 @@ function Authors({ value, set, people, joint, eligible, seen, foot }: { value: A
   </fieldset>;
 }
 
+// ---------- 互审人 ----------
+// 作者里标了有审稿资格的才能选，不替人选；都没有资格的写明这种稿子的限制
+const whoKey = (a: { person_id?: string | null; name: string }) => a.person_id ?? `n:${a.name}`;
+function Reviewer({ authors, value, set, error, rules }: { authors: Author[]; value: string; set: (v: string) => void; error?: string; rules: ArrCycle['rules'] }) {
+  const can = authors.filter((a) => a.eligible);
+  if (!can.length) return authors.length && authors.every((a) => a.eligible === false) ? <FieldHint>{rules.none_cap ? t('作者都没有审稿资格的，不用填互审人，但每位作者最多有 {0} 篇这样的稿子。', { 0: rules.none_cap }) : t('作者都没有审稿资格的，不用填互审人。')}</FieldHint> : null;
+  return <div data-field="reviewer" className="space-y-2"><FieldInput f={{ name: 'reviewer', label: t('互审人'), required: false, options: can.map((a): [string, string] => [whoKey(a), a.name]) }} value={value} set={set} />
+    <FieldHint>{t('从有审稿资格的作者里选，请先和本人说好。一个人最多 {0} 篇。可以先不填，登记投稿编号以前都能填、能换。', { 0: rules.reviewer_cap })}</FieldHint>
+    {error && <FieldError>{error}</FieldError>}</div>;
+}
+// 通过以后单独填、换，到登记投稿编号为止
+export const reviewerAct = (r: ArrReg): Act => { const who = r.reviewers ?? [], cur = r.reviewer && whoKey(r.reviewer);
+  return { title: r.reviewer ? t('换互审人：{0}', { 0: r.title }) : t('填互审人：{0}', { 0: r.title }), submitLabel: t('保存'), hint: t('从有审稿资格的作者里选，请先和本人说好。登记投稿编号以后不能再换。'),
+    fields: [{ name: 'who', label: t('互审人'), options: who.map((x): [string, string] => [whoKey(x), x.left == null ? x.name : t('{0} · 还能审 {1} 篇', { 0: x.name, 1: x.left })]), value: who.some((x) => whoKey(x) === cur) ? cur! : '' }],
+    run: (v) => { const x = who.find((y) => whoKey(y) === v.who); return x ? rpc('set_arr_reviewer', { id: r.id, person: x.person_id ?? null, name: x.person_id ? null : x.name }) : Promise.reject(new Error(t('请选择互审人'))); } }; };
+
 // ---------- 没交就关掉的，留在这个浏览器标签里 ----------
 interface Draft { v: Record<string, string>; authors: Author[]; seen: string[] }
 const keyOf = (pool: string, id: string) => `fp_apply:${pool}:${id}`;
@@ -79,12 +95,14 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
   const [fresh] = useState<Draft>(() => {
     const p = unit && !reg ? prefill({ unit: { id: unit.id, name: unit.name, owner_id: unit.owner_id ?? null, owner_name: unit.owner_name }, pool: cur, cycles: data.cycles, regs: data.regs, subs: data.subs, members: data.members, people: data.people }) : null;
     return { authors: reg?.authors ?? p?.authors ?? [], seen: p?.seen ?? [], v: { contact: reg?.contact ?? '', title: reg?.title ?? p?.title ?? '', track: reg?.track ?? p?.track ?? '', resub: !ask ? 'false' : reg ? yes(reg.resub) : prev ? 'true' : '',
-      cycle: reg && !reg.prev_id ? ym(reg.prev_cycle) : '', score: reg?.prev_none ? 'none' : reg?.prev_score != null ? num(reg.prev_score) : '', mean: reg?.prev_mean != null && !reg.prev_id ? num(reg.prev_mean) : '', kr: yes(reg?.keep_reviewers), ka: yes(reg?.keep_ac) } };
+      cycle: reg && !reg.prev_id ? ym(reg.prev_cycle) : '', score: reg?.prev_none ? 'none' : reg?.prev_score != null ? num(reg.prev_score) : '', mean: reg?.prev_mean != null && !reg.prev_id ? num(reg.prev_mean) : '', kr: yes(reg?.keep_reviewers), ka: yes(reg?.keep_ac), reviewer: reg?.reviewer ? whoKey(reg.reviewer) : '' } };
   });
   const [kept, setKept] = useState(() => readDraft(key));
   const [v, setV] = useState(kept?.v ?? fresh.v), [authors, setAuthors] = useState(kept?.authors ?? fresh.authors), [seen, setSeen] = useState(kept?.seen ?? fresh.seen);
   const [busy, setBusy] = useState(false), [errs, setErrs] = useState<Record<string, string>>({}), dirty = useRef(!!kept);
   const [who, setWho] = useState<string | null>(null), form = useRef<HTMLFormElement>(null);
+  // 编号登记以后互审人不能换，表里只写是谁
+  const pick = isAuthor(cur.rules.reviewer), locked = !!reg?.reviewer && reg.steps.number != null, chosen = authors.find((a) => a.eligible && whoKey(a) === v.reviewer);
   const touch = () => { dirty.current = true; };
   const set = (k: string) => (x: string) => { touch(); setErrs((e) => ({ ...e, [k]: '' })); setV((o) => ({ ...o, [k]: x })); };
   useEffect(() => { if (dirty.current) saveDraft(key, { v, authors, seen }); }, [key, v, authors, seen]);
@@ -124,7 +142,7 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
     setBusy(true); setErrs({});
     try {
       const watched = names ? !!(await rpcRead('arr_watched', { pool: cur.name, authors: list })) : null;
-      const id = await rpc('register_arr', { id: reg?.id ?? null, project: unit?.id ?? null, contact: v.contact || null, title: v.title, track: v.track, authors: authors.map((a) => ({ person_id: a.person_id, name: a.name, joint: cur.rules.first_cap != null && a.joint, ...(cur.ask_eligible ? { eligible: a.eligible === true } : {}) })),
+      const id = await rpc('register_arr', { id: reg?.id ?? null, project: unit?.id ?? null, contact: v.contact || null, title: v.title, track: v.track, authors: authors.map((a) => ({ person_id: a.person_id, name: a.name, joint: cur.rules.first_cap != null && a.joint, ...(cur.ask_eligible ? { eligible: a.eligible === true } : {}), ...(pick && !locked ? { reviewer: a === chosen } : {}) })),
         tracked: watched, resub, prev_cycle: v.cycle || null, prev_score: needScore && v.score !== 'none' ? v.score : null, prev_none: needScore && v.score === 'none', prev_mean: resub && v.mean ? v.mean : null, keep_reviewers: resub ? v.kr === 'true' : null, keep_ac: resub ? v.ka === 'true' : null, pool: cur.name });
       dirty.current = false; saveDraft(key, null); onSent(String(id));
     } catch (x) { const m = (x as Error).message; setBusy(false); fail({ [errorField(m) ?? 'form']: m }); }
@@ -132,7 +150,7 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
   const again = () => { dirty.current = false; saveDraft(key, null); setKept(null); setV(fresh.v); setAuthors(fresh.authors); setSeen(fresh.seen); setErrs({}); };
   const close = () => { if (busy) return; if (dirty.current) notify.ok(t('没有提交。填的内容留着，再打开接着填')); onClose(); };
   return <FormSheet open wide detent="full" onClose={close} form="arr-form" busy={busy} doneLabel={reg ? t('保存') : unit ? t('提交申请') : t('登记')}
-    title={unit ? t('申请投 {0}：{1}', { 0: cur.venue, 1: unit.name }) : t('登记中心以外的投稿')} description={<>{cur.title} · {arrDue(cur)}{reg?.status === 'approved' && <span className="block">{ask ? t('已经通过。只改题目、沿用与否，通过仍然有效；改作者、方向、重投和分数，要重新决定，担保也退出来。') : t('已经通过。只改题目，通过仍然有效；改作者、资格或{0}，要重新决定。', { 0: tr })}</span>}</>}>
+    title={unit ? t('申请投 {0}：{1}', { 0: cur.venue, 1: unit.name }) : t('登记中心以外的投稿')} description={<>{cur.title} · {arrDue(cur)}{reg?.status === 'approved' && <span className="block">{ask ? t('已经通过。只改题目、沿用与否，通过仍然有效；改作者、方向、重投和分数，要重新决定，担保也退出来。') : pick ? t('已经通过。只改题目和互审人，通过仍然有效；改作者、资格或方向，要重新决定。') : t('已经通过。只改题目，通过仍然有效；改作者、资格或{0}，要重新决定。', { 0: tr })}</span>}</>}>
     <form id="arr-form" ref={form} noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {kept && <Note title={t('接着上次没提交的填')}><Button kind="link" onClick={again}>{t('重新填')}</Button></Note>}
       {errs.form && <Note tone="bad"><span role="alert">{errs.form}</span></Note>}
@@ -141,7 +159,8 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
       {input({ name: 'track', label: tr, options: tracks.length ? [...(v.track && !tracks.includes(v.track) ? [v.track] : []), ...tracks].map((x) => [x, x]) : undefined })}
       <Authors value={authors} set={(a) => { touch(); setErrs((e) => ({ ...e, authors: '' })); setSeen((s) => s.filter((k) => a.find((x) => authorKey(x) === k)?.eligible === authors.find((x) => authorKey(x) === k)?.eligible)); setAuthors(a); }} people={data.people} joint={cur.rules.first_cap != null} eligible={cur.ask_eligible} seen={seen}
         foot={<>{who && <FieldHint data-watched="">{t('占 {0} 的名额', { 0: who })}</FieldHint>}{cur.ask_eligible && <FieldHint>{t('审稿资格照会议的规则填，看下面的投稿规则')}</FieldHint>}{errs.authors && <FieldError>{errs.authors}</FieldError>}</>} />
-      {/* 互审人（作者里有审稿资格的人选一位）的那一项接在作者名单后面 */}
+      {pick && (locked ? <Facts rows={[[t('互审人'), <>{reg.reviewer!.name}<span className="block text-small text-muted-foreground">{t('投稿编号已经登记，不能再换。')}</span></>]]} />
+        : <Reviewer authors={authors} value={chosen ? v.reviewer : ''} set={set('reviewer')} error={errs.reviewer} rules={cur.rules} />)}
       {ask && input({ name: 'resub', label: t('是不是重投 ARR'), type: 'radio', options: [['true', t('是，以前投过 ARR')], ['false', t('不是，第一次投')]] })}
       {ask && !resub && v.resub && prev && <Note title={issueText({ code: 'not_resub', block: false, prev: ym(prev.cycle), score: prev.ac_overall == null ? null : Number(prev.ac_overall) })} />}
       {resub && <>
@@ -160,9 +179,9 @@ function Form({ unit, reg, cur, data, onClose, onSent }: { unit?: ApplyUnit; reg
 
 // ---------- 走到第几步 ----------
 export const regSteps = (r: ArrReg, href?: string): Step[] => {
-  const s = r.steps, flow = shownFlow(r), now = s.step == null ? -1 : flow.findIndex((n) => n >= s.step!);
-  const by: Record<number, ReactNode> = { 1: r.decided_at && t('{0} 通过', { 0: day(r.decided_at).slice(5) }), 2: r.sponsor_name, 3: s.number != null && t('编号 {0}', { 0: s.number }), 4: s.check?.decided_at && t('{0} 通过', { 0: day(s.check.decided_at).slice(5) }) };
-  return flow.map((n, i) => { const done = s.state === 'done' || i < now; return { name: stepName(n, r.reviewer_mode), state: done ? 'done' : i === now ? 'now' : 'todo', sub: done ? by[n] || undefined : i === now && n === s.step ? stateOf(r) : t('还没到'), href }; });
+  const s = r.steps, flow = r.steps.flow, now = s.step == null ? -1 : flow.findIndex((n) => n >= s.step!);
+  const by: Record<number, ReactNode> = { 1: r.decided_at && t('{0} 通过', { 0: day(r.decided_at).slice(5) }), 2: r.reviewer ? r.reviewer.name : r.sponsor_name, 3: s.number != null && t('编号 {0}', { 0: s.number }), 4: s.check?.decided_at && t('{0} 通过', { 0: day(s.check.decided_at).slice(5) }) };
+  return flow.map((n, i) => { const done = s.state === 'done' || i < now; return { name: stepName(n, r.reviewer_mode), state: done ? 'done' : i === now ? 'now' : 'todo', sub: done ? by[n] || undefined : i === now && n === s.step ? stateOf(r) : n === 2 && r.reviewer ? r.reviewer.name : t('还没到'), href }; });
 };
 // 提交以后就在这里写清楚：四步走到哪、接下来等谁
 function Sent({ r, title, onClose }: { r?: ArrReg; title?: string; onClose: () => void }) {
@@ -197,9 +216,10 @@ export function CheckForm({ r, items, onClose, onDone }: { r: ArrReg; items: Poo
   </FormSheet>;
 }
 // 在办的申请要申请人做的一件事，名字和表
-export const NEXT_NAME = { number: t('填编号'), check: t('交检查'), fill: t('补齐申请') } as const;
+export const NEXT_NAME = { number: t('填编号'), check: t('交检查'), fill: t('补齐申请'), reviewer: t('填互审人'), edit: t('改申请') } as const;
 export function RegStep({ r, kind, items, onClose, onDone }: { r: ArrReg; kind: keyof typeof NEXT_NAME; items: PoolItem[]; onClose: () => void; onDone: () => void }) {
   if (kind === 'number') return <ActHost act={numberAct(r)} onClose={onClose} onDone={onDone} />;
+  if (kind === 'reviewer') return <ActHost act={reviewerAct(r)} onClose={onClose} onDone={onDone} />;
   if (kind === 'check') return <CheckForm r={r} items={items} onClose={onClose} onDone={onDone} />;
   return <ApplyForm unit={r.project_id ? { id: r.project_id, name: r.unit_name ?? '' } : undefined} reg={r} pool={r.cycle} onClose={onClose} onDone={onDone} />;
 }

@@ -32,7 +32,7 @@ export function MyResearch({ me, start }: { me: Me; start?: string | null }) {
   const outside = !own.length && data.cycles.some((c) => c.live && !c.over && c.can_outside);
   const row = (u: ResearchUnit) => {
     // 行上只有一件：阶段稿和投稿那一步，先截止的在前；没有更急的才出「申请投稿」
-    const act = unitAct(data.regs, data.cycles, u.id), todo = !u.snapshot_in, step = !!act && (!todo || (act.kind !== 'apply' && subFirst(act, draftBy(day(u.period_start)))));
+    const now = unitAct(data.regs, data.cycles, u.id), act = now?.kind === 'edit' ? null : now, todo = !u.snapshot_in, step = !!act && (!todo || (act.kind !== 'apply' && subFirst(act, draftBy(day(u.period_start)))));
     return <ListRow key={u.id} href={unitHref(u.id)} title={u.name} sub={[topic(u), draft(u), stage(u.id).text].filter(Boolean).join(' · ')}>
       {step ? <StepButton act={act} unit={asUnit(u)} onOpen={setOpen} /> : todo ? <Button href={unitHref(u.id, 'history')}>{t('交阶段稿')}</Button> : null}</ListRow>;
   };

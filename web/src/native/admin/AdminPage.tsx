@@ -21,7 +21,7 @@ type Key = 'cards' | 'templates' | 'limits' | 'users' | 'kinds' | 'roles' | 'mat
 const GRANT: Record<string, string> = { active: t('生效中'), upcoming: t('未到开始日'), expired: t('已过期'), revoked: t('已收回') };
 const LOG: Record<string, string> = { grant: t('授权'), revoke: t('收回'), role_new: t('新建角色'), role_edit: t('修改角色'), role_delete: t('删除角色'), base_role: t('变更基础角色'), self_approve: t('本人审批本人事项') };
 const SCOPE: Record<string, string> = { global: t('全中心'), project: t('可按课题/研究单元'), card: t('可按经费卡') };
-const OUT: Record<string, string> = { queued: t('排队中'), sent: t('已发送'), failed: t('发送失败'), expired: t('已过期') };
+const OUT: Record<string, string> = { queued: t('排队中'), sent: t('已发送'), failed: t('发送失败'), expired: t('已过期'), held: t('等 9:00 合并'), merged: t('已并进 9:00 那一条'), log: t('没有发，只留记录') };
 const stamp = (s: string) => s.slice(0, 16).replace('T', ' ');
 
 export function NativeAdmin({ me }: { me: Me }) {

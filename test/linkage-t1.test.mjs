@@ -121,6 +121,7 @@ const nd = async () => (await kinds(D)).filter((k) => k === 'director_decide').l
 await call(D, 'select decide_center($1, true, null)', [m]);
 eq(await nd(), n0 - 1, '决定后不再列');
 
+await q("select set_config('fp.level','system:urgent',false)");   // 0790：没标级别的只留记录；这里测的是发送通道，直接写的通知都按马上发
 // ---------- 三、通知：挂对象、防重、退避重试、只算送达、重发、告警、每日卡片分道 ----------
 await db.exec(`create function t_notify(e object_event) returns void language plpgsql as $$ begin perform notify_sys(e.actor, '虚构提醒：同一句话'); end $$;`);
 await q("insert into event_rule (obj_kind, event, handler) values ('thing','pinged','t_notify')");
@@ -169,12 +170,14 @@ ok((await one("select count(*)::int c from feishu_outbox where user_id=$1 and pa
 eq((await one('select outbox_alert_tick() k')).k, 0, '同一批不重复告');
 // 每日卡片单走一道
 await q("update feishu_outbox set status='sent' where status in ('queued','sending')");
-await q("update path_param set value='\"on\"' where key='daily_card'");
 await q("select set_config('app.now','2026-12-07T09:30:00+08:00',false)");
+await q("select set_config('app.now','2026-12-07T08:30:00+08:00',false), set_config('fp.level','task:info',false)");
+for (const u of [A, B, D]) await q("select notify_sys($1, '虚构进展')", [u]);
+await q("select set_config('app.now','2026-12-07T09:30:00+08:00',false), set_config('fp.level','system:urgent',false)");
 const k = (await one('select daily_card_tick() k')).k;
-ok(k >= 3, '每日卡片入队');
-eq((await q('select * from outbox_take(20)')).length, 0, '普通道里没有每日卡片');
-eq((await q("select * from outbox_take_lane('daily', 50)")).length, k, '每日卡片从自己的道取');
+ok(k === 3, '每天 9:00 的合并消息入队');
+eq((await q('select * from outbox_take(20)')).length, 0, '普通道里没有合并消息');
+eq((await q("select * from outbox_take_lane('daily', 50)")).length, k, '合并消息从自己的道取');
 
 // ---------- 四、待办卡片：在别处办完后原卡片改成已办 ----------
 await q("update feishu_outbox set status='sent' where status in ('queued','sending')");

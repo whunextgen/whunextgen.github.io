@@ -57,9 +57,9 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
     <section className="wb-sec">
       <h3>{title} <span className="h3sub">{t('北京时间；到开始时间中台自动开会，开始后时长加 60 分钟仍未散会的自动散会')}</span></h3>
       {canSchedule && (kind !== 'training' || seminar) && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="sm" onClick={() => setAct({ title: kind === 'seminar' ? t('排下一次研讨会') : kind === 'training' ? t('排一次课') : t('排一场讲座'), label: t('排期'),
-        hint: kind === 'seminar' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群和全员大群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。')
+        hint: kind === 'seminar' ? t('排期后写到中心日历上，附飞书视频会议。开会前 72 小时，中台向本研讨会的飞书群发征稿通知；征稿到报告截止超过 24 小时的，截止前约 24 小时再提醒一次。')
           : kind === 'training' ? t('排期后写到中心日历上；到点正则自动开课、发签到通知，签到即记课程出勤。')
-          : t('排期后写到中心日历上；讲座前一天上午十点向全员大群发预告。'),
+          : t('排期后写到中心日历上。讲座预告在前一天 9:00 发全员大群，每场一次；改期、取消也发大群，24 小时内的马上发，更早的在下一个 9:00 发。'),
         fields: sessionFields(kind), run: (v) => rpc('schedule_session', { kind, seminar: seminar ?? null, ...sessionArgs(v) }) })}>{kind === 'seminar' ? t('排下一次') : t('排一场')}</button></div>}
       {up.length === 0 ? <Empty>{kind === 'seminar' ? t('还没有排下一次。组织者排期后，这里列出时间、报告截止和议程。') : t('往后还没有排期。')}</Empty> : (
         <div className="scroll"><table className="wb-table">
@@ -86,17 +86,17 @@ export function SessionList({ kind, seminar, canSchedule, title = t('排期') }:
   );
 }
 
-// 研讨会的飞书群：组织者或中心负责人从正则所在的群里选；没选的征稿、签到通知只发全员大群
+// 研讨会的飞书群：组织者或中心负责人从正则所在的群里选；没选的征稿、签到通知不发
 export function SeminarChat({ code, chatName, hasChat, mine, onCalendar = true }: { code: string; chatName: string | null; hasChat: boolean; mine: boolean; onCalendar?: boolean }) {
   const { data } = useViews<{ chats: { id: string; name: string }[] }>({ chats: ['feishu_chat'] }, `chat-${code}-${mine}`);
   const [act, setAct] = useState<Act | null>(null);
   return <>
     {!onCalendar && <p className="msg warn">{tn('本研讨会的例会不在中心日历上，请{0}排期，正则会写到中心日历。', { 0: mine ? t('在这里') : t('由组织者在本页') })}</p>}
-    {!hasChat && <p className="msg warn">{t('还没有选本研讨会的飞书群：征稿、签到通知只发全员大群，现场卡片和散会小结不发。')}{mine ? t('请在下面选群。') : t('请组织者在本页选群。')}</p>}
-    {hasChat && <p className="sub2">{tn('飞书群：{0}。征稿、截止提醒、签到通知发到这个群和全员大群；开会期间这个群里有一张现场卡片。', { 0: chatName ?? t('已选') })}</p>}
+    {!hasChat && <p className="msg warn">{t('还没有选本研讨会的飞书群：征稿、签到、议程、现场卡片都没有地方发。')}{mine ? t('请在下面选群。') : t('请组织者在本页选群。')}</p>}
+    {hasChat && <p className="sub2">{tn('飞书群：{0}。征稿、截止提醒、签到通知发到这个群；开会期间这个群里有一张现场卡片。', { 0: chatName ?? t('已选') })}</p>}
     {mine && <div className="actions" style={{ justifyContent: 'flex-start' }}><button className="ghost sm" onClick={() => setAct({ title: t('本研讨会的飞书群'), label: t('保存'),
       hint: t('列出的是正则（飞书应用）所在的群，每小时更新一次。要选的群不在列表里的，先在群设置里把正则加进群。'),
-      fields: [{ name: 'chat', label: t('飞书群'), required: false, options: [['', t('不选（只发全员大群）')], ...(data?.chats ?? []).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((c): [string, string] => [c.id, c.name || t('（未命名的群）')])] }],
+      fields: [{ name: 'chat', label: t('飞书群'), required: false, options: [['', t('不选（不发通知）')], ...(data?.chats ?? []).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((c): [string, string] => [c.id, c.name || t('（未命名的群）')])] }],
       run: (v) => rpc('set_seminar_chat', { seminar: code, chat: v.chat || null }) })}>{hasChat ? t('换飞书群') : t('选飞书群')}</button></div>}
     {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(() => location.reload())} onClose={() => setAct(null)} />}
   </>;
