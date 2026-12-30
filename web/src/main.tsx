@@ -30,10 +30,7 @@ const SeminarPage = lz(() => import('./objects'), 'SeminarPage');
 const SnapshotPage = lz(() => import('./objects'), 'SnapshotPage');
 const LivePage = lz(() => import('./live'), 'LivePage');
 const RehearsalPage = lz(() => import('./live'), 'RehearsalPage');
-const MotionPage = lz(() => import('./motion'), 'MotionPage');
 const FinMeetPage = lz(() => import('./finmeet'), 'FinMeetPage');
-const GuidePage = lz(() => import('./guide'), 'GuidePage');
-const MembersPage = lz(() => import('./members'), 'MembersPage');
 const BudgetYearPage = lz(() => import('./pages/BudgetYear'), 'BudgetYearPage');
 const TopicPage = lz(() => import('./pages/Project'), 'TopicPage');
 const UnitMine = lz(() => import('./pages/Unit'), 'UnitMine');
@@ -187,10 +184,9 @@ function NoAccess() {
 export function LegacyPage({ route, shell }: { route: string; shell: ShellState }) {
   const { me, inTopic } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
-  const { current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, motionId, arg, itemR, pplR, pettyId } = routeInfo(route, shell);
+  const { current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, arg, itemR, pplR, pettyId } = routeInfo(route, shell);
   const page: ReactNode = liveId ? <LivePage id={liveId} me={me} set={route.endsWith('?set=1')} />
     : rehearseId ? <RehearsalPage id={rehearseId} />
-    : motionId ? <MotionPage id={motionId} me={me} />
     : snapId ? <SnapshotPage id={snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />
     : queryId ? <QueryPage id={queryId} />
     : asmId ? <AssessmentPage id={asmId} />
@@ -211,8 +207,6 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
     : current === '/finmeet' ? <FinMeetPage me={me} />
-    : current === '/guide' ? <GuidePage />
-    : current === '/members' ? <MembersPage me={me} />
     : current === '/s-center' ? <CenterOverview me={me} />
     : current === '/s-system' ? <SystemOverview me={me} />
     : current === '/salary' ? <SalaryPage me={me} />

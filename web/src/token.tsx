@@ -1,5 +1,7 @@
 import { list, rpc, useViews, type ClusterAccount, type ClusterQuota, type CoinQuarter, type Project } from './api';
-import { Loading, day, num, type Field } from './ui';
+import { day, num, type Field } from './base';
+import { Foot, Loading } from './native/kit';
+import { Pane, PlainTable } from './native/pane';
 import { t, LOCALE } from './i18n';
 import { unitHref } from './unitBasics';
 export interface UnitPool { project_id: string; parent_id: string | null; pool_cap: string | null; coins: string; people: number; pending: number; level: number }
@@ -49,17 +51,13 @@ export function TopicHours({ topic }: { topic: Project }) {
   const rows = [...data.cq].sort((a, b) => a.project_code.localeCompare(b.project_code));
   const sum = (k: HourKey) => rows.reduce((tv, r) => tv + num(r[k]), 0);
   return (
-    <section className="card" id="sec-gpu">
-      <h3>{t('GPU 卡时')} <span className="h3sub">{rows.length} {t('个研究单元')}</span></h3>
-      <p className="hint">{t('各研究单元用名义币换得的 GPU 卡时和集群报回的用量，合计即本课题的汇总。剩余不含已过期的；已登记指名单内已核对集群用户名的人数。')}</p>
-      <div className="scroll"><table>
-        <thead><tr><th>{t('研究单元')}</th><th>QOS</th><th className="r">{t('换得')}</th><th className="r">{t('已用')}</th><th className="r">{t('剩余')}</th><th className="r">{t('已过期')}</th><th className="r">{t('已登记')}</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.project_id}><td><a href={unitHref(r.project_id)}>{r.project_name}</a><span className="sub2">{r.project_code}</span></td><td className="code">{r.qos}</td>
-          <td className="r">{coin(r.granted_hours)}</td><td className="r">{coin(r.used_hours)}</td><td className="r">{coin(r.left_hours)}</td><td className="r">{coin(r.expired_hours)}</td>
-          <td className="r">{list(r.cluster_users).length} / {r.members.length}</td></tr>)}</tbody>
-        <tfoot><tr><th scope="row">{t('合计')}</th><td /><td className="r">{coin(sum('granted_hours'))}</td><td className="r">{coin(sum('used_hours'))}</td><td className="r">{coin(sum('left_hours'))}</td><td className="r">{coin(sum('expired_hours'))}</td><td /></tr></tfoot>
-      </table></div>
-    </section>
+    <div id="sec-gpu" className="scroll-mt-16"><Pane title={t('GPU 卡时')} note={`${rows.length} ${t('个研究单元')}`}>
+      <PlainTable label={t('GPU 卡时')} rows={rows} id={(r) => r.project_id} foot={[t('合计'), '', coin(sum('granted_hours')), coin(sum('used_hours')), coin(sum('left_hours')), coin(sum('expired_hours')), '']} cols={[
+        { label: t('研究单元'), cell: (r) => <><a className="hover:text-brand hover:underline" href={unitHref(r.project_id)}>{r.project_name}</a><span className="mt-1 block text-small text-muted-foreground">{r.project_code}</span></> },
+        { label: 'QOS', cell: (r) => <code className="break-all">{r.qos}</code> }, { label: t('换得'), r: true, cell: (r) => coin(r.granted_hours) }, { label: t('已用'), r: true, cell: (r) => coin(r.used_hours) },
+        { label: t('剩余'), r: true, cell: (r) => coin(r.left_hours) }, { label: t('已过期'), r: true, cell: (r) => coin(r.expired_hours) }, { label: t('已登记'), r: true, cell: (r) => `${list(r.cluster_users).length} / ${r.members.length}` }]} />
+      <Foot>{t('各研究单元用名义币换得的 GPU 卡时和集群报回的用量，合计即本课题的汇总。剩余不含已过期的；已登记指名单内已核对集群用户名的人数。')}</Foot>
+    </Pane></div>
   );
 }
 

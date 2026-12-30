@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rpc, useViews, type Me, type Project } from './api';
-import { Badge } from './ui';
+import { Button, Tag } from './native/kit';
 import { t } from './i18n';
 export interface ThesisUnit { id: string; code: string; name: string; owner_id: string; owner_name: string; owner_kind: string | null; parent_id: string | null; topic_owner_id: string | null; unit_status: string; thesis_at: string | null; need_senior: boolean }
 export const bjAt = (v?: string | null) => (v ? new Date(v).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -20,9 +20,9 @@ export function UnitThesis({ unit, me, onChange }: { unit: Project; me: Me; onCh
   if (!on && !own) return null;
   const flip = (v: boolean) => rpc('set_unit_thesis', { unit: unit.id, on: v }).then((m) => { setMsg(String(m ?? '')); setErr(null); reload(); onChange(); }, (e) => setErr((e as Error).message));
   return <div><dt>{t('毕业论文')}</dt><dd>
-    {on ? <Badge tone="pri">{t('本人的毕业论文研究单元')}</Badge> : <span className="sub2" style={{ marginLeft: 0 }}>{mineThesis ? t('本人已将「{name}」标记为毕业论文研究单元', { name: mineThesis.name }) : t('未标记')}</span>}
-    {own && (on ? <button className="sm ghost" onClick={() => flip(false)}>{t('取消标记')}</button> : !mineThesis && <button className="sm ghost" onClick={() => flip(true)}>{t('标记为毕业论文研究单元')}</button>)}
-    {on && mineThesis?.need_senior && <p className="msg warn">{t('按章程第二十九条，硕士研究生负责的研究单元，名单中须有一位博士研究生或博士后。请在「成员」中加入。')}</p>}
-    {msg && <p className="msg ok">{msg}</p>}{err && <p className="msg bad" role="alert">{err}</p>}
+    {on ? <Tag>{t('本人的毕业论文研究单元')}</Tag> : <span className="text-muted-foreground">{mineThesis ? t('本人已将「{name}」标记为毕业论文研究单元', { name: mineThesis.name }) : t('未标记')}</span>}
+    {own && (on ? <Button size="sm" onClick={() => flip(false)}>{t('取消标记')}</Button> : !mineThesis && <Button size="sm" onClick={() => flip(true)}>{t('标记为毕业论文研究单元')}</Button>)}
+    {on && mineThesis?.need_senior && <p className="w-full text-sub text-warn">{t('按章程第二十九条，硕士研究生负责的研究单元，名单中须有一位博士研究生或博士后。请在「成员」中加入。')}</p>}
+    {msg && <p role="status" className="w-full text-sub text-ok">{msg}</p>}{err && <p role="alert" className="w-full text-sub text-bad">{err}</p>}
   </dd></div>;
 }
