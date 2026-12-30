@@ -566,7 +566,7 @@ create or replace function arr_moved_tell(p_id uuid) returns void language plpgs
 declare r arr_registration; miss text;
 begin
   select * into r from arr_registration where id = p_id;
-  select string_agg(case x when 'track' then '投稿方向' when 'resub' then '是不是重投' else '作者的审稿资格' end, '、' order by o) into miss
+  select string_agg(case x when 'track' then '投稿方向' when 'resub' then '是否重投' else '作者的审稿资格' end, '、' order by o) into miss
     from jsonb_array_elements(arr_reg_issues(p_id)) i, jsonb_array_elements_text(i->'what') with ordinality w(x, o) where i->>'code' = 'missing';
   miss := regexp_replace(miss, '、([^、]+)$', '和\1');
   perform arr_unsent('arr:' || r.from_id);
