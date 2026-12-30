@@ -69,7 +69,7 @@ export function FinLibrary({ me, arg = '' }: { me: Me; arg?: string }) {
       {a.kind === 'api' && a.quota != null && <Bar value={num(a.used ?? 0)} max={num(a.quota)} className="mt-2" label={t('已用占额度')} />}</ListRow>)}</NavGroup>}
     {mineReqs.length > 0 && <NavGroup title={t('我的申领')}>{mineReqs.map((r) => <ListRow nav key={r.id} title={what(r)} sub={RES_REQ[r.status][0]} valueSub={md(r.fulfilled_at ?? r.created_at)} selected={cur?.id === r.id} dim={!OPEN.includes(r.status)} href={href(r.id)} />)}</NavGroup>}
   </>;
-  const back = { label: t('库'), href: '#/resource' }, rest = [...R.own, ...R.pub];
+  const back = { label: t('资源'), href: '#/resource' }, rest = [...R.own, ...R.pub];
   const detail = cur ? <ResDetail r={cur} resources={data.resources} actions={sa.back && <Acts items={[{ label: sa.back.label, onClick: () => setAct(sa.back!) }]} />} />
     : one ? <>
       <ObjTitle title={one.resource_name} back={back} sub={KIND[one.kind]} actions={one.has_secret ? <Button onClick={() => setKey(one)}>{t('查看密钥')}</Button> : undefined} />
@@ -103,7 +103,7 @@ function ResDetail({ r, resources, actions }: { r: ResourceRequest; resources: R
   ].map((x, i) => ({ ...x, state: st(i + 1), at: x.at ?? (st(i + 1) === 'now' ? t('现在') : undefined) }));
   return (
     <div>
-      <ObjTitle title={`${r.resource_name ?? KIND[r.kind]} ${r.kind === 'asset' ? `× ${num(r.amount)}` : qty(r.amount, r.unit)}`} back={{ label: t('库'), href: '#/resource' }} actions={actions}
+      <ObjTitle title={`${r.resource_name ?? KIND[r.kind]} ${r.kind === 'asset' ? `× ${num(r.amount)}` : qty(r.amount, r.unit)}`} back={{ label: t('资源'), href: '#/resource' }} actions={actions}
         sub={[RES_REQ[r.status][0], dead && r.decide_note, r.urgent && t('加急'), r.priority && t('出资研究单元成员优先')].filter(Boolean).join(' · ')} />
       <Facts className="mb-6" rows={[
         [t('申领人'), [r.requester_name, r.device_off && t('今天不能领公共设备：{0}', { 0: DEVICE_OFF[r.device_off] })].filter(Boolean).join('\n')], [t('研究单元'), [r.project_code, r.project_name].filter(Boolean).join(' ')], [t('用途'), [r.purpose, r.usage_note].filter(Boolean).join('\n')],

@@ -17,7 +17,7 @@ export function FinResource({ me, id }: { me: Me; id: string }) {
   useFinBar({ status }, [status]);
   if (!data) return <Loading error={error} />;
   if (!r) return <Empty action={<Button href="#/resource">{t('返回库')}</Button>}>{t('该资源不存在或无权查看。')}</Empty>;
-  const back = staff ? { label: t('盘点'), href: '#/resource/stock' } : { label: t('库'), href: '#/resource' };
+  const back = staff ? { label: t('盘点'), href: '#/resource/stock' } : { label: t('资源'), href: '#/resource' };
   const body = <>
     <Stats items={[{ label: total != null ? t('未分配') : t('已分配'), value: total != null ? qty(String(total - given), r.unit) : qty(String(given), r.unit) }, ...(total != null ? [{ label: t('已分配'), value: qty(String(given), r.unit) }, { label: t('总量'), value: qty(String(total), r.unit) }] : [])]} />
     {total != null && total > 0 && <Bar value={given} max={total} className="mt-3 mb-6" label={t('已分配占总量')} />}

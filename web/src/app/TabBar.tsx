@@ -1,41 +1,41 @@
 // 手机标签栏（改版 12-16，iOS 26 HIG）：浮动的玻璃条，按角色给 4 个入口，搜索是末端单独的圆钮。去掉了原来中间的「提交」。
-// 长按标签栏（或头像菜单「标签栏」）自选入口：从侧栏六项和「我的」里挑，最多 4 个，存在这台手机上（localStorage）。自选用 kit 的 FormSheet 和 CheckCircle。
+// 长按标签栏（或头像菜单「标签栏」）自选入口：从侧栏的几项和「我的」里挑，最多 4 个，存在这台手机上（localStorage）。自选用 kit 的 FormSheet 和 CheckCircle。
 // 原来「提交」里的几项回到对象页：支出申请在「财务 › 单据」页首、阶段稿在研究单元主页，也在「研究 › 迭代」，
 // 反馈在头像菜单「反馈」（右下角的「遇到问题？」已去掉）。
 import { useEffect, useRef, useState } from 'react';
 import { Layers, Target } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { t } from '../i18n';
-import type { SideItem, SideKey } from '../nav';
+import type { Side, SideItem, SideKey } from '../nav';
 import { SIDE_ICON, type MineItem } from './Sidebar';
 import { TABS_EDIT, useSearch } from './Toolbar';
 import { Button, CheckCircle, FormSheet } from '@/native/kit';
 import { SearchIcon } from '@/native/icons';
 
 export interface Tab { id: string; href: string; label: string; icon: React.ComponentType<{ className?: string }> }
-const KEY = 'zz-tabs';
+const KEY = { front: 'zz-tabs', back: 'zz-tabs-back' } as const;   // 科研、后台各记各的
 export const TABS_MAX = 4;
 
-// 按角色的默认四项：财务岗（看得到经费卡）首页、智能体、研究、财务；看得到人员档案或办人事的：首页、智能体、研究、人员；其他人：首页、智能体、研究、会议
-export function defaultTabs(role: { finance: boolean; people: boolean }): SideKey[] {
-  if (role.finance) return ['home', 'agent', 'research', 'finance'];
-  if (role.people) return ['home', 'agent', 'research', 'people'];
-  return ['home', 'agent', 'research', 'meet'];
+// 默认四项：科研人人是首页、智能体、研究、会议；后台是决定、研究、人事、财务里本人有的几项，不够的用设置补
+export function defaultTabs(side: Side, items: SideItem[]): SideKey[] {
+  const order: SideKey[] = side === 'back' ? ['decide', 'research', 'people', 'finance', 'settings'] : ['home', 'agent', 'research', 'meet'];
+  return order.filter((k) => items.some((x) => x.key === k)).slice(0, TABS_MAX);
 }
-const read = (): string[] | null => {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v.slice(0, TABS_MAX) : null; } catch { return null; }
+const read = (side: Side): string[] | null => {
+  try { const v = JSON.parse(localStorage.getItem(KEY[side]) ?? 'null'); return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v.slice(0, TABS_MAX) : null; } catch { return null; }
 };
-const write = (ids: string[] | null) => { try { if (ids) localStorage.setItem(KEY, JSON.stringify(ids)); else localStorage.removeItem(KEY); } catch { /* 无痕模式 */ } };
+const write = (side: Side, ids: string[] | null) => { try { if (ids) localStorage.setItem(KEY[side], JSON.stringify(ids)); else localStorage.removeItem(KEY[side]); } catch { /* 无痕模式 */ } };
 
-export function TabBar({ items, mine, active, role }: { items: SideItem[]; mine: MineItem[]; active: string | null; role: { finance: boolean; people: boolean } }) {
+export function TabBar({ side, items, mine, active }: { side: Side; items: SideItem[]; mine: MineItem[]; active: string | null }) {
   const [, setSearch] = useSearch();
-  // 可选的入口：侧栏六项（id 是 key），「我的」里的课题和研究单元（id 是地址）
+  // 可选的入口：侧栏的几项（id 是 key），「我的」里的课题和研究单元（id 是地址）
   const all: Tab[] = [
     ...items.map((it) => ({ id: it.key, href: it.href, label: it.label, icon: SIDE_ICON[it.key] })),
     ...mine.map((m) => ({ id: m.href, href: m.href, label: m.label, icon: m.kind === 'topic' ? Layers : Target })),
   ];
-  const [saved, setSaved] = useState<string[] | null>(read);
-  const ids = (saved ?? defaultTabs(role)).filter((id) => all.some((a) => a.id === id)).slice(0, TABS_MAX);
+  const [saved, setSaved] = useState<string[] | null>(() => read(side));
+  // 自选里有现在没有的入口（原来的「成果」「财务」「人员」），用默认的
+  const ids = (saved?.every((id) => all.some((a) => a.id === id)) ? saved : defaultTabs(side, items)).slice(0, TABS_MAX);
   const tabs = ids.map((id) => all.find((a) => a.id === id)!);
   const [editing, setEditing] = useState(false);
   useEffect(() => { const f = () => setEditing(true); addEventListener(TABS_EDIT, f); return () => removeEventListener(TABS_EDIT, f); }, []);
@@ -66,7 +66,7 @@ export function TabBar({ items, mine, active, role }: { items: SideItem[]; mine:
         <SearchIcon className="size-5" />
       </Button>
     </div>
-    <TabsEditor open={editing} onClose={() => setEditing(false)} all={all} ids={ids} onSave={(next) => { const d = defaultTabs(role); const same = next.length === d.length && next.every((x, i) => x === d[i]); write(same ? null : next); setSaved(same ? null : next); }} />
+    <TabsEditor open={editing} onClose={() => setEditing(false)} all={all} ids={ids} onSave={(next) => { const d = defaultTabs(side, items); const same = next.length === d.length && next.every((x, i) => x === d[i]); write(side, same ? null : next); setSaved(same ? null : next); }} />
   </>;
 }
 
@@ -94,7 +94,7 @@ function TabsEditor({ open, onClose, all, ids, onSave }: { open: boolean; onClos
         <h3 className="mx-4 mt-6 mb-2 text-sub text-muted-foreground">{t('其他')}</h3>
         <ul className="divide-y divide-sep overflow-hidden rounded-xl bg-card ring-1 ring-sep">{rest.map(row)}</ul>
       </>}
-      <p className="mx-4 mt-2 text-small text-muted-foreground">{t('没放进来的，从搜索或首页进。默认按岗位给 4 个。')}</p>
+      <p className="mx-4 mt-2 text-small text-muted-foreground">{t('没放进来的，从搜索或首页进。')}</p>
     </FormSheet>
   );
 }

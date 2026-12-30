@@ -4,7 +4,7 @@
 import { go as navTo } from './bridge';
 import { lazy, useEffect, type ComponentType, type ReactNode } from 'react';
 import type { Me } from './api';
-import { budgetRoute, financeRoute, itemRoute, navGroups, navSees, navSide, peopleRoute, researchRoute, topicRoute, wageRoute, type HrNav, type NavGroup } from './nav';
+import { budgetRoute, financeRoute, itemRoute, navAt, navGroups, navSees, navSide, peopleRoute, researchRoute, sideRoute, topicRoute, wageRoute, type HrNav, type NavGroup, type Side } from './nav';
 import { t } from './i18n';
 
 // 页面按需载入：lz(() => import('./pages/X'), 'X')
@@ -120,7 +120,7 @@ export function movedRoute(route: string): string | null {
 }
 
 // 外壳和各页共用的登录信息与导航（由 app/Shell.tsx 算好传下来）
-export interface ShellState { me: Me; inTopic: boolean; hrNav: HrNav; canNotice: boolean; finmeet: boolean; liveKind: string | null }
+export interface ShellState { me: Me; inTopic: boolean; hrNav: HrNav; canNotice: boolean; finmeet: boolean; liveKind: string | null; side?: Side }   // side：现在在科研还是后台（1.20.35）
 type Page = [string, string];
 
 // 由地址算出：边栏高亮哪一项、所在的组、页名、纵览页。外壳和 LegacyPage 共用
@@ -159,16 +159,17 @@ export function routeInfo(route: string, s: ShellState) {
   const pettyId = seg0 === 'petty' && arg ? arg.split('?')[0] : undefined;
   const taskId = itemR?.item === 'tasks' && !itemR.tab && itemR.arg ? itemR.arg : undefined;
   const seg = seg0.split('?')[0];   // /budget-year?from=… 不带年度时参数紧跟在后面
-  const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].map(([to]) => to));
+  const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].flatMap(([to]) => [to, `/${to.split('/')[1]}`]));   // /research/all、/outcome/arr 这样的，第一段也是许可的地址
   const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/meetings', training: '/meetings', lecture: '/meetings', other: '/meetings' };
   const current = pplR ? `/${pplR.page}` : motionId ? '/decide' : meetId ? '/meetings' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/meetings') : semCode || rehearseId ? '/meetings' : snapId || queryId ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
-  const inGroup = (g: NavGroup) => g.home === current || [...g.pages, ...g.more].some(([to]) => to === current);
+  const nav = navAt(route, current);   // 侧栏上的位置，比 current 细一层
+  const inGroup = (g: NavGroup) => g.home === nav || [...g.pages, ...g.more].some(([to]) => to === nav);
   const group = groups.find(inGroup);
-  const title = current === '/people' ? t('名单') : current === '/recruit' ? t('招聘') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === current)?.[1] ?? t('首页');
+  const title = current === '/people' ? t('名单') : current === '/recruit' ? t('招聘') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === nav)?.[1] ?? t('首页');
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
   // 首页（任务面板）不另列「我的」一组的页：边栏上都有
   const home = current === '/' ? undefined : groups.find((g) => g.home === current);
-  return { navMe, canUse, groups, side, current, inGroup, group, title, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, meetId, byR, motionId, arg, itemR, pplR, pettyId, taskId, seg };
+  return { navMe, canUse, groups, side, current, nav, inGroup, group, title, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, meetId, byR, motionId, arg, itemR, pplR, pettyId, taskId, seg };
 }
 
 // 旧地址（群通知、私信卡片、收藏里的）换成新地址，不留历史记录：课题管理 → 研究目录，其中 #/projects/<申请> 是研究单元申请定位，到研究目录「研究单元申请」一栏；里程碑与成果见 movedRoute（第 4 步）；
@@ -178,7 +179,7 @@ export function routeInfo(route: string, s: ShellState) {
 // 第 5 步其余合并：原来单独的页换到所在一项的栏（movedRoute），有工资权限的人打开 #/salary 换到「工资」一页的工资栏（nav.ts wageRoute）
 // 换地址走 bridge.ts 的 go(…, true)：不留历史，也不冲掉「返回」的记录
 export function useMoved(route: string, me: Me | null | undefined, inTopic = false) {
-  const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);
+  const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) ?? sideRoute(route, me, inTopic) : null);
   useEffect(() => { if (moved) navTo(`#${moved}`, true); }, [moved]);
   return moved;
 }
@@ -214,7 +215,7 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
     : current === '/paper-post' ? <PaperPostPage me={me} seq={arg || undefined} />
     : current === '/parallel-report' ? <ParallelReportPage me={me} />
     : current === '/thesis-overview' ? <ThesisOverviewPage />
-    : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />
+    : current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'mine', arg: '' })} />
     : current === '/s-research' ? <ResearchSummary me={me} />
     : current === '/apply' ? <ApplyPage me={me} />
     : current === '/finmeet' ? <FinMeetPage me={me} />

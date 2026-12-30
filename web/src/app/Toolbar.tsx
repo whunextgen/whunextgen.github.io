@@ -6,7 +6,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Award, BookOpen, Bot, PanelBottom, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, UserRound, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { logout, queryClient, rpc, viewKey, type Me } from '../api';
+import { useQuery } from '@tanstack/react-query';
+import { logout, queryClient, rpc, viewKey, viewQuery, type Me } from '../api';
+import type { ArrCycle } from '../arr';
+import { openPools } from '../native/outcome/applyCore';
 import { ROLE } from '../base';
 import { lang, setLang, t } from '../i18n';
 import { autoBack, backTo, go, goBack, nameStep, stepBack, stepUp } from '../bridge';
@@ -17,7 +20,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import { openFeedback } from '../feedback';
 import { useTheme, type Theme } from '@/lib/theme';
 import { TEXT_SIZES, useTextSize, type TextSize } from '@/lib/textSize';
-import type { Page } from '../nav';
+import type { Page, Side } from '../nav';
 import { ActDialog, Button, Segmented, Face } from '@/native/kit';
 import { BackIcon, NextIcon, SearchIcon } from '@/native/icons';
 
@@ -54,7 +57,7 @@ const todayLine = () => new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'zh-CN
 // 玻璃圆钮（控件层）
 const glassBtn = 'glass rounded-full hover:bg-fill-2';
 
-export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
+export function Toolbar({ me, title: pageTitle, menu, mobile, side, onSide }: { me: Me; title: string; menu: Page[]; mobile: boolean; side?: Side; onSide: (s: Side) => void }) {
   const tools = useTools();
   const title = tools.title ?? pageTitle;
   const own = tools.back && backTo(tools.back), auto = own ? undefined : autoBack(), back = own ?? (auto?.label ? auto : undefined), goUp = () => (tools.back ? goBack(tools.back.href) : stepUp());
@@ -65,9 +68,12 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
   const status = tools.status ?? todayLine();
   // 工具栏里有分栏时，窄一点的电脑上搜索只留图标，不把标题和头像挤出去
   const narrow = tools.group ? 'w-8 justify-center min-[1440px]:w-52 min-[1440px]:px-3' : 'w-44 px-3 lg:w-52', hide = tools.group ? 'max-[1439px]:hidden' : '';
+  // 科研 | 后台：只给有后台页的人（side 有值）。手机上在左上角，有返回时让给返回
+  const swap = side && <Segmented label={t('科研或后台')} value={side} onChange={onSide} options={[['front', t('科研')], ['back', t('后台')]]} className="max-md:w-36" />;
   const right = (
     <div className="flex shrink-0 items-center gap-2">
       {tools.group && <div className="glass flex h-8 items-center gap-px rounded-full px-px max-md:h-11 [&_[data-slot=button]]:h-7 [&_[data-slot=button]]:rounded-full max-md:[&_[data-slot=button]]:h-11">{tools.group}</div>}
+      {!mobile && swap}
       {/* 手机上搜索在标签栏末端的圆钮 */}
       {!mobile && <Button kind="quiet" onClick={() => setSearch(true)} className={cn('glass rounded-full font-normal text-muted-foreground', narrow)} aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
             <SearchIcon aria-hidden /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small', hide)}>⌘K</kbd>
@@ -85,6 +91,7 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
           <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 px-4 pt-[env(safe-area-inset-top)]">
             {back && <Button kind="quiet" data-auto-back={own ? undefined : ''} onClick={goUp} className={cn(glassBtn, 'mr-auto min-w-0 shrink gap-1 pr-4 pl-2 font-normal max-md:px-3')} aria-label={t('返回{0}', { 0: back.label })}>
               <BackIcon aria-hidden className="size-5" /><span className="truncate">{back.label}</span></Button>}
+            {!back && swap && <div className="mr-auto">{swap}</div>}
             {right}</header>
           <div className="px-4 pb-2">
             <div className="flex items-start justify-between gap-2"><h1 className="min-w-0 text-large font-bold tracking-tight">{title}</h1>{tools.beside}</div>
@@ -113,13 +120,16 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
 }
 
 // ---------- 搜索（⌘K）：页面、本人的课题和研究单元 ----------
-export interface SearchSource { groups: { section: string; pages: Page[] }[] }
+// applies：本人负责着研究单元，搜得到「申请投稿」和正在收投稿的投稿池
+export interface SearchSource { groups: { section: string; pages: Page[] }[]; applies?: boolean }
 const SearchCtx = createContext<SearchSource>({ groups: [] });
 export const SearchProvider = SearchCtx.Provider;
 export const SearchContext = SearchCtx;
 
 export function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { groups } = useContext(SearchCtx);
+  const { groups: base, applies } = useContext(SearchCtx);
+  const pools = useQuery({ ...viewQuery<ArrCycle>('arr_cycle'), enabled: open && !!applies }).data, free = applies && pools ? openPools(pools) : [];
+  const groups = free.length ? [{ section: t('投稿'), pages: [['/research?apply=1', t('申请投稿')], ...free.map((c): Page => [`/research?apply=${encodeURIComponent(c.name)}`, t('申请投 {0}', { 0: c.title })])] as Page[] }, ...base] : base;
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title={t('搜索')} description={t('输入页面、课题或研究单元的名字')}>
       <Command>

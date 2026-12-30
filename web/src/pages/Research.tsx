@@ -32,7 +32,7 @@ const statusText = (u: ResearchUnit) => `${UNIT_STATUS[u.unit_status]}`;
 
 // 研究目录分两栏：目录（课题与研究单元，默认）、研究单元申请（原 #/apply 的下半页）。
 // 研究单元申请用原来的组件，流程、权限、数据不变；地址 #/research[/apply][/<参数>]，切栏只换地址不重载整页
-export const RESEARCH_TAB_NAMES: Record<ResearchTab, string> = { dir: t('目录'), apply: t('研究单元申请') };
+export const RESEARCH_TAB_NAMES: Record<ResearchTab, string> = { mine: t('研究'), dir: t('目录'), apply: t('研究单元申请') };
 export function ResearchDir({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?: ResearchTab; arg?: string }) {
   const [tab, setTab] = useState<ResearchTab>(tab0);
   const [sub, setSub] = useState(arg);

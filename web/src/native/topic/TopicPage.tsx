@@ -2,6 +2,7 @@
 // 12-23 铺开：分栏，左边概况、预算、支出、研究单元、成员，右边是选中的一项；手机上点一项进一页。每一项都是地址，前进后退可用。
 // 课题管钱和里程碑，研究单元管迭代。数据、权限与旧页面（pages/Project.tsx 的 TopicPage）相同：同一组视图（useViews）、同一套 rpc。
 // 预算、支出、研究单元三段在 panes.tsx。
+import { readSide } from '../../app/side';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { UnitProgress } from '../../unitProgress';
 import { rpc, useViews, type BudgetAlloc, type BudgetCoinExchange, type LineAdjust, type BudgetTier, type CoinQuarter, type ModuleTopic, type ProjectTag, type ResearchUnit, type TierPick, type TopicUnitExec, type Req, type ResourceRequest, type BudgetCategory, type BudgetLine, type BudgetShift, type BudgetYear, type CapRequest, type LineExec, type Me, type PeoplePick, type PersonPick, type Project, type ProjectAllocation, type ProjectAsset, type ProjectCap, type ProjectMember, type TopicMemberEffective, type ProjectBudget, type UnitApply } from '../../api';
@@ -183,7 +184,7 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   };
   return <>
     <DirPage title={r.name} name={r.name} home={topicHref(r.id)} status={[r.code, un, chips].filter(Boolean).join(' · ')} value={tabArg !== 'overview' && tabs.some(([k]) => k === tabArg) ? tabArg : null} first="overview"
-      groups={[{ items: tabs.filter(([k]) => !mobile || k !== 'overview').map(([k, label]): DirItem => ({ key: k, label, href: hrefOf(k), ...side[k] })) }]} back={{ label: t('研究目录'), href: researchHref('dir') }}
+      groups={[{ items: tabs.filter(([k]) => !mobile || k !== 'overview').map(([k, label]): DirItem => ({ key: k, label, href: hrefOf(k), ...side[k] })) }]} back={readSide() === 'back' ? { label: t('目录'), href: researchHref('dir') } : { label: t('研究'), href: researchHref() }}
       top={<>{fund}{acts && <div className="mt-3 flex flex-wrap gap-2">{acts}</div>}</>} foot={rest}
       primary={tabArg === 'people' ? undefined : tabArg === 'units' ? r.active && !proposed && <Button main onClick={() => navigate('#/research/apply/new')}>{t('申请研究单元')}</Button> : inside && r.active && tabArg !== 'budget' && <Button main onClick={() => navigate('#/requests/new')}>{t('提交支出申请')}</Button>}
       deps={[tabArg, r.id, r.active, proposed, inside]}>

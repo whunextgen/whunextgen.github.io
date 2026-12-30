@@ -1,22 +1,22 @@
-// 侧栏（改版 12-16）：浮在窗口里的玻璃层。一级六项（首页、研究、成果、会议、人员、财务），当前所在的一项展开二级；
-// 财务岗（看得到经费卡的人）的财务一项常开。下面是「我的」：本人负责的课题、参与的研究单元。最多两级，按权限显示（nav.ts sideNav）。
+// 侧栏（改版 12-16，1.20.35 起分科研、后台两份）：浮在窗口里的玻璃层，二级一直展开。只有「决定」带数。
+// 科研一边下面是「我的」：本人负责的课题、参与的研究单元。最多两级，按权限显示（nav.ts sideNav）。
 // 宽屏常开；iPad 宽度（768–1099）默认收起，工具栏左端的按钮或 ⌘B 展开；手机上从左侧滑出。
 import { useEffect, type ComponentType } from 'react';
-import { Award, Bot, Coins, FlaskConical, Home, Layers, Target, UsersRound, UserRound } from 'lucide-react';
+import { Bot, Coins, FlaskConical, Home, Layers, LayoutDashboard, ReceiptText, Settings, Stamp, Target, UsersRound, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { t } from '../i18n';
 import type { SideItem, SideKey } from '../nav';
 import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, useSidebar } from '@/components/ui/sidebar';
 
 export const SIDE_ICON: Record<SideKey, ComponentType<{ className?: string }>> = {
-  home: Home, agent: Bot, research: FlaskConical, outcome: Award, meet: UsersRound, people: UserRound, finance: Coins,
+  home: Home, agent: Bot, research: FlaskConical, meet: UsersRound, docs: ReceiptText, overview: LayoutDashboard, decide: Stamp, people: UserRound, finance: Coins, settings: Settings,
 };
 // 「我的」里的一项：课题或研究单元
 export interface MineItem { href: string; label: string; kind: 'topic' | 'unit' }
 
-export function AppSidebar({ items, owner, mine, mineOn, siteName, pageKey, financeOpen, mark }: {
+export function AppSidebar({ items, owner, mine, mineOn, home, count, siteName, pageKey, mark }: {
   items: SideItem[]; owner: { top: SideKey | null; child: string | null }; mine: MineItem[]; mineOn: string | null;
-  siteName: string | null; pageKey: string; financeOpen: boolean; mark: React.ReactNode;
+  home: string; count: Partial<Record<SideKey, number>>; siteName: string | null; pageKey: string; mark: React.ReactNode;
 }) {
   const { setOpenMobile } = useSidebar();
   useEffect(() => { setOpenMobile(false); }, [pageKey, setOpenMobile]);
@@ -24,7 +24,7 @@ export function AppSidebar({ items, owner, mine, mineOn, siteName, pageKey, fina
   return (
     <Sidebar variant="floating" className="zz-side">
       <SidebarHeader className="px-3 pt-4 pb-1">
-        <a href="/" className="flex items-center gap-2 rounded-md px-1 text-body font-bold">
+        <a href={home} className="flex items-center gap-2 rounded-md px-1 text-body font-bold">
           <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand text-white">{mark}</span>
           <span className="truncate">{siteName && siteName !== '正则' ? siteName : t('正则')}</span>
         </a>
@@ -36,12 +36,12 @@ export function AppSidebar({ items, owner, mine, mineOn, siteName, pageKey, fina
               {items.map((it) => {
                 const Icon = SIDE_ICON[it.key];
                 const on = top === it.key;
-                const open = (on || (it.key === 'finance' && financeOpen)) && it.children.length > 0;
+                const open = it.children.length > 0, n = count[it.key] ?? 0;
                 const self = on && !owner.child;
                 return (
                   <SidebarMenuItem key={it.key}>
                     <SidebarMenuButton asChild isActive={self || (on && !open)} className="zz-side-btn">
-                      <a href={it.href} aria-current={self ? 'page' : undefined}><Icon className={cn('text-muted-foreground', on && 'text-brand')} />{it.label}</a>
+                      <a href={it.href} aria-current={self ? 'page' : undefined}><Icon className={cn('text-muted-foreground', on && 'text-brand')} />{it.label}{n > 0 && <span className="ml-auto text-sub text-muted-foreground tabular-nums" aria-label={t('{0} 件', { 0: n })}>{n}</span>}</a>
                     </SidebarMenuButton>
                     {open && (
                       <SidebarMenuSub className="mx-0 border-0 px-0">
