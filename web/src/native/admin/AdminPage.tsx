@@ -4,13 +4,11 @@ import { useState, type ReactNode } from 'react';
 import { saveEdit } from '../../finedit';
 import { useRoute } from '@/app/Shell';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Card, type Emergency, type Me, type Outbox, type Perm, type Project, type RbacLog, type RoleDef, type RoleGrant, type Subject, type Template, type TemplateCap, type User, type UserAdmin } from '../../api';
 import { PERSON, ROLE, ROLE_OPTIONS, can, DEVICE_OFF, day, money, num, today, type Field } from '../../base';
 import { t } from '../../i18n';
 import { cardFields, saveCard } from '../../pages/Admin';
 import { FeishuSettings } from '../../pages/FeishuSettings';
-import { StackTables } from '../stack';
 import { ActDialog, Button, Empty, Group, Loading, NavGroup, type ObjAct, ListRow, SearchBox, SectionHead, Status } from '../kit';
 import { ObjPage, ObjTitle, Split, useFinBar, useFormPage, useKeep } from '../finance/kit';
 
@@ -155,7 +153,7 @@ export function NativeAdmin({ me }: { me: Me }) {
       case 'rbaclog': return list([...data.rlog].sort((a, b) => b.id - a.id).slice(0, 300).map((l) => ({ id: String(l.id), title: `${LOG[l.action] ?? l.action}${l.user_name ? ` · ${l.user_name}` : ''}`, sub: l.summary, value: <>{l.actor_name ?? t('系统')}<br />{stamp(l.at)}</> })), t('暂无记录。'));
       case 'outbox': return list([...data.outbox].sort((a, b) => b.id - a.id).slice(0, 200).map((o) => ({ id: String(o.id), title: o.user_name ?? '—', sub: <span className="line-clamp-2">{o.text}</span>, value: <Status tone={o.status === 'sent' ? 'done' : o.status === 'failed' ? 'alert' : o.status === 'queued' ? 'doing' : 'off'}>{OUT[o.status] ?? o.status}</Status>,
         facts: [[t('时间'), stamp(o.created_at)], [t('内容'), o.text], [t('状态'), OUT[o.status] ?? o.status], [t('原因'), o.last_error]], acts: o.can_resend ? [{ label: t('重发'), title: t('重发这条通知？'), fields: [], run: () => rpc('outbox_resend', { id: o.id }) }] : [] })), t('近 30 天暂无通知。'));
-      case 'feishu': return <Legacy><StackTables><FeishuSettings /></StackTables></Legacy>;
+      case 'feishu': return <FeishuSettings />;
       default: return null;
     }
   };

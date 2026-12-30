@@ -9,7 +9,6 @@ import { can, day, today } from '../../base';
 import { go } from '../../bridge';
 import { MotionPage, catLabel, motionNo, motionStatus, type Motion } from '../../motion';
 import { yearHref } from '../../nav';
-import { Legacy } from '@/components/legacy';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useToolbar } from '@/app/Toolbar';
 import { bjAt } from '../../mainTask';
@@ -197,7 +196,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
         <PaneHead title={spTitle(sp)} back={back} />
         <Facts rows={[[t('类别'), sp.kind === 'tier' ? t('课题档次') : t('双周表登记')], [sp.kind === 'tier' ? t('课题') : t('研究单元'), `${sp.project_code} ${sp.project_name}`], [t('负责人'), sp.owner_name], [t('年度'), sp.year], [t('档次'), sp.tier_name && [sp.tier_name, sp.tier_amount && money(sp.tier_amount)].filter(Boolean).join(' · ')],
           [t('期'), sp.period && t('{0} 起', { 0: day(sp.period) })], [t('特批人'), sp.approved_by_name], [t('日期'), day(sp.approved_at)], [t('理由'), sp.reason]]} />
-      </> : mo ? <><PaneHead title={mo.title} back={back} /><Legacy><MotionPage id={mo.id} me={me} inline /></Legacy></>
+      </> : mo ? <><PaneHead title={mo.title} back={back} /><MotionPage id={mo.id} me={me} inline /></>
         : <Empty action={id ? <Button href={listHref}>{t('回到列表')}</Button> : seg === 'history' ? undefined : <Button href={seg === 'done' ? '#/decide' : '#/decide/history'}>{seg === 'done' ? t('看待决定的') : t('看历史决议')}</Button>}>{none}</Empty>}
     </SplitView></div>
     <ActHost act={act?.a ?? null} onClose={() => setAct(null)} onDone={after} />

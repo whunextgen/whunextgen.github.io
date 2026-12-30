@@ -1,6 +1,6 @@
 import { saveForm } from '../finedit';
 import { type Card } from '../api';
-import { END_RULE_CHOICES, day, num, type Field } from '../ui';
+import { END_RULE_CHOICES, day, num, type Field } from '../base';
 import { t } from '../i18n';
 
 // 经费卡的输入项。负责人、经费性质、科目模板以所属项目为准，不在卡上改；新开的卡在「项目管理」里开

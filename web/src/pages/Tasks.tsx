@@ -1,5 +1,5 @@
 import { type Task, type TaskStatus } from '../api';
-import { day } from '../ui';
+import { day } from '../base';
 import { t } from '../i18n';
 
 // 期限离今天多远：过期、七天内、其他

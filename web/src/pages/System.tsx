@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { rpc, useViews, type Me } from '../api';
-import { ActionDialog, Empty, can, type Field } from '../ui';
+import { can, type Field } from '../base';
+import { ActDialog, Button, Card, Empty, Foot, Group, ListRow, Note, SelectBox } from '../native/kit';
+import { Pane, PlainTable } from '../native/pane';
 import { t } from '../i18n';
 
 interface LlmUse { id: number; at: string; resource_id: string | null; resource_name: string | null; provider: string | null; model: string | null; purpose: string; input_tokens: number | null; output_tokens: number | null; ok: boolean; error: string | null; by_name: string | null }
@@ -21,18 +23,14 @@ export function LlmUsageCard({ me, apis }: { me: Me; apis: { id: string; name: s
   }
   const fields: Field[] = [{ name: 'r', label: t('API 资源'), options: apis.filter((a) => a.active).map((a) => [a.id, a.name]), value: data.cur[0]?.resource_id ?? '' }];
   return (
-    <section className="card">
-      <h3>{t('模型用量')} <span className="h3sub">{t('最近 30 天 · 录音补漏在用：{0}', { 0: data.cur[0]?.resource_name ?? t('未指定') })}</span>
-        {can(me, 'resource.manage') && <button className="ghost sm" style={{ marginLeft: 12 }} onClick={() => setPick(true)}>{t('指定录音补漏用的资源')}</button>}</h3>
-      {sum.size === 0 ? <Empty>{t('最近 30 天没有调用。')}</Empty> : (
-        <div className="scroll"><table>
-          <thead><tr><th>{t('资源')}</th><th className="r">{t('调用')}</th><th className="r">{t('输入 tokens')}</th><th className="r">{t('输出 tokens')}</th><th className="r">{t('失败')}</th></tr></thead>
-          <tbody>{[...sum.entries()].map(([k, s]) => <tr key={k}><td>{s.name}</td><td className="r">{s.n}</td><td className="r">{s.inp.toLocaleString()}</td><td className="r">{s.out.toLocaleString()}</td><td className={`r ${s.fail ? 'neg' : ''}`}>{s.fail}</td></tr>)}</tbody>
-        </table></div>
-      )}
-      {pick && <ActionDialog title={t('录音补漏用哪个 API 资源')} hint={t('录音稿提取质疑、质疑归类用这个资源的密钥和模型。只能选在用、已登记密钥的。')} fields={fields} submitLabel={t('保存')}
+    <Pane title={t('模型用量')} note={t('最近 30 天 · 录音补漏在用：{0}', { 0: data.cur[0]?.resource_name ?? t('未指定') })}
+      actions={can(me, 'resource.manage') && <Button onClick={() => setPick(true)}>{t('指定录音补漏用的资源')}</Button>}>
+      {sum.size === 0 ? <Empty>{t('最近 30 天没有调用。')}</Empty> : <PlainTable label={t('模型用量')} rows={[...sum.entries()]} id={([k]) => k} cols={[
+        { label: t('资源'), cell: ([, s]) => s.name }, { label: t('调用'), r: true, cell: ([, s]) => s.n }, { label: t('输入 tokens'), r: true, cell: ([, s]) => s.inp.toLocaleString() },
+        { label: t('输出 tokens'), r: true, cell: ([, s]) => s.out.toLocaleString() }, { label: t('失败'), r: true, cell: ([, s]) => <span className={s.fail ? 'text-bad' : undefined}>{s.fail}</span> }]} />}
+      {pick && <ActDialog title={t('录音补漏用哪个 API 资源')} hint={t('录音稿提取质疑、质疑归类用这个资源的密钥和模型。只能选在用、已登记密钥的。')} fields={fields} submitLabel={t('保存')}
         onSubmit={async (v) => { await rpc('set_transcript_llm', { resource: v.r }); reload(); }} onClose={() => setPick(false)} />}
-    </section>
+    </Pane>
   );
 }
 
@@ -49,19 +47,15 @@ export function DailyCardAdmin({ me }: { me: Me }) {
     try { const r = (await rpc('preview_daily_card', { user: who })) as { text?: string } | null; setText(r?.text ?? ''); } catch (e) { setErr(String((e as Error).message ?? e)); }
   };
   return (
-    <section className="card">
-      <h3>{t('每日卡片')}</h3>
-      <p className="hint">{t('每天上午九点，正则私信每人一张当日卡片。这里是总开关；成员自己也可以在「我的」里选不收。')}</p>
-      <p>{running ? t('现在：发') : t('现在：不发')} <button className="sm ghost" style={{ marginLeft: 8 }} onClick={() => rpc('set_daily_card_running', { on: !running }).then(reload)}>{running ? t('停发') : t('开始发')}</button></p>
-      <div className="row" style={{ gap: 8 }}>
-        <select value={who} onChange={(e) => setWho(e.target.value)}>
-          <option value="">{t('选一个人')}</option>
-          {data.users.filter((u) => u.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
-        <button className="sm" disabled={!who} onClick={preview}>{t('预览今天的卡片')}</button>
+    <div className="space-y-4">
+      <div><Group><ListRow title={running ? t('现在：发') : t('现在：不发')}><Button onClick={() => void rpc('set_daily_card_running', { on: !running }).then(reload)}>{running ? t('停发') : t('开始发')}</Button></ListRow></Group>
+        <Foot>{t('每天上午九点，正则私信每人一张当日卡片。这里是总开关；成员自己也可以在「我的」里选不收。')}</Foot></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <SelectBox className="max-w-60 bg-card max-md:max-w-full max-md:flex-1" label={t('选一个人')} blank={t('选一个人')} value={who} onChange={setWho} options={data.users.filter((u) => u.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((u): [string, string] => [u.id, u.name])} />
+        <Button disabled={!who} onClick={() => void preview()}>{t('预览今天的卡片')}</Button>
       </div>
-      {err && <p className="neg">{err}</p>}
-      {text != null && <pre style={{ whiteSpace: 'pre-wrap', marginTop: 12 }}>{text || t('（这个人今天的卡片是空的）')}</pre>}
-    </section>
+      {err && <Note tone="bad">{err}</Note>}
+      {text != null && <Card className="text-body break-words whitespace-pre-wrap">{text || t('（这个人今天的卡片是空的）')}</Card>}
+    </div>
   );
 }
