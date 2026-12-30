@@ -214,13 +214,14 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   const wait = (decQ.data ?? []).filter((d) => d.can_check || (d.can_decide && d.status === 'open')).length;
   const menu = menuPages(navMe);
   const search = useMemo(() => {
-    const groups = searchPages(navMe, inTopic, hrNav);
+    // 投稿池只在后台：人在科研一边时搜不到
+    const groups = searchPages(navMe, inTopic, hrNav).map((g) => (side === 'back' ? g : { ...g, pages: g.pages.filter(([to]) => to !== '/outcome/arr') }));
     // 别的研究单元：本人今天就读得到的（没结束、已成立的），从搜索找得到（1.20.35 起科研一边不再列全中心的目录）
     const waiting = new Set((tags ?? []).filter((x) => x.proposed).map((x) => x.id)), own = new Set(mine.flatMap((m) => m.ids));
     const units = (projects ?? []).filter((p) => p.layer === 'paper' && p.active && p.unit_status !== 'ended' && !waiting.has(p.id) && !own.has(p.id)).map((p): [string, string] => [`/unit/${p.id}`, [p.name, p.owner_name].filter(Boolean).join(' · ')]);
     return { groups: [...(mine.length ? [{ section: t('我的'), pages: mine.map((m): [string, string] => [m.href, m.label]) }] : []), ...groups, ...(units.length ? [{ section: t('研究单元'), pages: units }] : [])],
       applies: (projects ?? []).some((p) => p.layer === 'paper' && p.active && p.owner_id === me.id && p.unit_status !== 'ended' && !waiting.has(p.id)) };
-  }, [projects, tags, me.id, navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projects, tags, me.id, side, navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 课题页、研究单元主页：本人的那一项在「我的」里高亮，标题用它的名字
   const mineHit = topicR ? mine.find((m) => m.kind === 'topic' && m.ids.includes(topicR.id)) : unitR ? mine.find((m) => m.kind === 'unit' && m.ids.includes(unitR[1])) : undefined;
   // 课题、研究单元页的工具栏只写「课题」「研究单元」，对象名由页面自己的标题显示，不重复

@@ -82,7 +82,7 @@ for (const [k, w] of Object.entries(who)) {
 
 // ---------- 二、各角色边栏上的项 ----------
 const bar = (k) => Object.fromEntries(navGroups(who[k].me, who[k].inTopic, who[k].hr).map((g) => [g.label, g.pages.map(([, l]) => l)]));
-const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究', '迭代', '投稿'], 中心: ['决定', '会议', '考核', '任务'] };
+const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究', '迭代'], 中心: ['决定', '会议', '考核', '任务'] };
 assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人员: [], 系统: ['智能体', '反馈'] }); n++;
 assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '资源'], 人员: [], 系统: ['智能体', '反馈'] }); n++;
 const staffFin = (k) => bar(k).财务;
@@ -125,7 +125,7 @@ assert.ok(navGroups(who['财务岗'].me, false, who['财务岗'].hr).find((x) =>
 // ---------- 三、没有页丢入口 ----------
 // 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表已取消（0783），旧地址跳 #/unit/mine/history；里程碑与成果改为成果（#/outcome）。
 // 详细核对在 test/research-three.test.mjs
-const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance', '/select': '/research', '/biweekly': '/research', '/milestones': '/outcome/arr', '/council': '/decide' };   // 联席会议取消（0713）：历史决议在「决定」页
+const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance', '/select': '/research', '/biweekly': '/research', '/milestones': '/research', '/council': '/decide' };   // 联席会议取消（0713）：历史决议在「决定」页
 // 第 2 步：财务岗、中心负责人的原年度预算几页并进年度预算一页（旧地址跳过去，见 test/budget-year.test.mjs）
 const BUDGET_YEAR = { '/plan': '/budget-year', '/budget': '/budget-year', '/caps': '/budget-year', '/review': '/budget-year', '/desk': '/budget-year' };
 // 第 3 步：成员的年度档次、预算编制、复盘并进课题页「预算」一栏（旧地址跳到自己课题的预算栏，见 test/topic-page.test.mjs）；课题页从研究目录进

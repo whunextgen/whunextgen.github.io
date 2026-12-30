@@ -112,10 +112,11 @@ await call(D, 'withdraw_arr_registration', { id: i3 });
 // ---------- 三、ICML 的规则 ----------
 // 互审人（0792）：申请人自己从有资格的作者里填，中心不分配；一人 6 篇，不占 ARR 担保名额
 const msgs = async (u) => (await q("select level, payload->>'text' t, payload->>'url' u, status from feishu_outbox where user_id=$1 and src='submission' order by id", [u]));
+const dayOf = async (id) => (await one("select to_char(created_at at time zone 'Asia/Shanghai', 'FMMM\" 月 \"FMDD\" 日\"') d from arr_registration where id=$1", [id])).d;   // 交的那天按真实时间记，不写死
 const about = async (u, re) => (await msgs(u)).filter((x) => re.test(x.t));
 const rev = async (id, uid = D) => (await row(id, uid)).reviewer?.name ?? null, set = (uid, id, who) => call(uid, 'set_arr_reviewer', { id, ...who });
 eq([(await row(i1)).steps.state, (await row(i1)).can_reviewer, (await row(i1, O)).can_reviewer, (await row(i1)).can_assign], ['sponsor', true, true, false], '没填也能通过，停在第 2 步，中心没有要分配的');
-eq((await about(O, /虚构稿 1|ICML/)).at(-1), { level: 'action', t: '你 12 月 30 日交的「ICML 2027」投稿申请通过了，请从有审稿资格的作者里填一位互审人。', u: '#/outcome/arr/' + i1, status: 'queued' }, '通过了还没填的，是要申请人办的');
+eq((await about(O, /虚构稿 1|ICML/)).at(-1), { level: 'action', t: `你 ${await dayOf(i1)}交的「ICML 2027」投稿申请通过了，请从有审稿资格的作者里填一位互审人。`, u: `#/unit/${U1}/outcome/a-${i1}`, status: 'queued' }, '通过了还没填的，是要申请人办的');
 eq([(await row(i1)).reviewers, (await row(i1, O)).reviewers], [[{ person_id: pO, user_id: O, name: '虚构负责人', left: 6 }, { person_id: pA, user_id: PA, name: '虚构老师甲', left: 6 }], [{ person_id: pO, user_id: O, name: '虚构负责人' }, { person_id: pA, user_id: PA, name: '虚构老师甲' }]], '能填的人；各人还剩几篇不给申请人看');
 await no('没填不能登记编号', /先填互审人/, O, 'record_arr_number', { id: i1, number: 11 });
 await no('中心不能分配', /互审人由申请人在申请里自己填，不用中心分配/, D, 'assign_arr', { registration: i1, sponsor: O });
@@ -275,7 +276,7 @@ eq((await one("select count(*)::int c from feishu_outbox where src='submission' 
   await no('撤回也不走担保那条', /互审人由申请人自己换/, D, 'withdraw_arr', { id: await cid() });
   await call(PA, 'decline_arr', { id: await cid(), note: '排满了' });
   eq([(await row(i1)).steps.state, (await row(i1, O)).declined], ['sponsor', [{ name: '虚构老师甲', note: '排满了' }]], '做不了，回到第 2 步，申请人看得到原因');
-  eq((await about(O, /做不了/)).at(-1), { level: 'action', t: '虚构老师甲 做不了《虚构稿 1》的互审人，请另填一位，原因点开看。', u: '#/outcome/arr/' + i1, status: (await about(O, /做不了/)).at(-1).status }, '请申请人另填'); }
+  eq((await about(O, /做不了/)).at(-1), { level: 'action', t: '虚构老师甲 做不了《虚构稿 1》的互审人，请另填一位，原因点开看。', u: `#/unit/${U1}/outcome/a-${i1}`, status: (await about(O, /做不了/)).at(-1).status }, '请申请人另填'); }
 
 // ---------- 七、旧写法 ----------
 eq(RPC.register_arr.slice(0, 14).map((x) => x[0]), ['id', 'project', 'contact', 'title', 'track', 'authors', 'tracked', 'resub', 'prev_cycle', 'prev_score', 'prev_none', 'prev_mean', 'keep_reviewers', 'keep_ac'], '原来的参数和次序没动');

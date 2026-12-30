@@ -18,7 +18,7 @@ import { readSide } from '../../app/side';
 import type { ArrCycle } from '../../arr';
 import { draftBy, freePools, liveIn, subFirst, unitAct } from '../outcome/applyCore';
 import { StepButton, StepHost, type StepOpen } from '../outcome/Apply';
-import { poolWhen } from '../outcome/ArrForm';
+import { applyLine, FILL_FORM, poolWhen } from '../outcome/ArrForm';
 import type { ArrReg } from '../outcome/arrText';
 import { stagesOf } from '../research/stage';
 import { go as navTo } from '../../bridge';
@@ -76,8 +76,9 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}</>;
   const back = !r ? undefined : !mobile || atDir ? readSide() === 'back' ? { label: t('目录'), href: researchHref('dir') } : { label: t('研究'), href: researchHref() } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
   // 投稿这一步（12-30）：只给负责人，有投稿池在收申请或有在办的申请时出现。有在办的申请，它现在的一步就是主按钮；还没申请的，投稿先截止、或本期已经交了稿，才换它做主按钮
-  const sub = live && r.owner_id === me.id ? unitAct(data!.regs, data!.cycles, r.id) : null, canDraft = canSubmit && !cur && (atDir || at === 'history'), first = !!sub && (sub.kind !== 'apply' || subFirst(sub, canSubmit && !cur ? draftBy(per) : null));
-  const stepBtn = r && sub && !inner ? <StepButton act={sub} unit={r} onOpen={setStep} main={first} /> : undefined;
+  // 等中心决定的没有要办的，不出主按钮；要补齐的，填的地方就在「投稿和成果」里，那里的主按钮是「提交」
+  const sub0 = live && r.owner_id === me.id ? unitAct(data!.regs, data!.cycles, r.id) : null, sub = sub0?.kind === 'edit' ? null : sub0, filling = sub?.kind === 'fill' && at === 'outcome' && !atDir && (!item || item === `a-${sub.reg.id}`), canDraft = canSubmit && !cur && (atDir || at === 'history'), first = !!sub && (sub.kind !== 'apply' || subFirst(sub, canSubmit && !cur ? draftBy(per) : null));
+  const stepBtn = r && filling ? <Button main type="submit" form={FILL_FORM}>{t('提交')}</Button> : r && sub && !inner ? <StepButton act={sub} unit={r} onOpen={setStep} main={first} /> : undefined;
   // 已经有在办的申请，再投别的池子放进「更多」
   const others = live && r.owner_id === me.id && !inner && liveIn(data!.regs, r.id).length ? freePools(data!.cycles, data!.regs, r.id) : [];
   const spare = mobile && !!sub && first && canDraft;   // 手机上只放得下一个主按钮，另一个也进「更多」
@@ -90,7 +91,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
         : r.can_manage_unit && r.unit_status !== 'ended' ? <Button size="sm" className={small} onClick={() => setAct(bindAct(r))}>{t('绑定 Aldine')}</Button>
           : <span className="text-small whitespace-nowrap text-muted-foreground">{t('未绑定 Aldine')}</span>}</div> : undefined,
     primary: mobile && two ? <>{moreBtn}{first ? stepBtn : draftBtn}</> : first ? <>{moreBtn}{draftBtn}{stepBtn}</> : stepBtn || draftBtn || moreBtn ? <>{moreBtn}{stepBtn}{draftBtn}</> : undefined },
-    [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href, sub?.kind, sub?.kind === 'apply' ? sub.pools.length : sub?.reg.id, first, others.length]);
+    [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href, sub?.kind, sub?.kind === 'apply' ? sub.pools.length : sub?.reg.id, filling, first, others.length]);
 
   if (!data) return <Loading error={error} />;
   if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究')}</a></Empty></div>;
@@ -100,7 +101,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const href = (k: Pane) => unitHref(r.id, k);
   const items: PaneItem[] = [
     { key: 'history', label: t('稿子'), sub: !live ? t('{n} 次阶段稿', { n: snaps.length }) : cur ? t('本期已交') : t('本期未交'), href: href('history') },
-    { key: 'outcome', label: t('投稿和成果'), sub: stagesOf(data)(r.id).text || articlesText(papers), href: href('outcome') },
+    { key: 'outcome', label: t('投稿和成果'), sub: stagesOf(data)(r.id).text || (sub?.kind === 'apply' ? applyLine(sub.pools[0]) : articlesText(papers)), href: href('outcome') },
     ...(seesRes ? [{ key: 'resource', label: t('资源'), sub: t('{0} 名义币', { 0: num(data.ubal[0]?.balance ?? 0).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }), href: href('resource') }] : []),
     { key: 'roster', label: t('成员'), sub: t('{n} 人', { n: members.length }), href: href('roster') },
     { key: 'basics', label: t('基本信息'), sub: r.target_venue ? t('目标 {0}', { 0: r.target_venue }) : r.code, href: href('basics') },
@@ -127,7 +128,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
     <PageScope value={setPage}>
       <SplitView items={items} value={atDir ? null : at} label={t('研究单元的目录')} top={<>{banner}<div className="[&>section>div:first-child]:mt-0"><CurrentDraft {...draft} /></div>{mobile && two && <div className="mt-3 px-1">{first ? draftBtn : stepBtn}</div>}</>}>
         {at === 'history' && <DraftPane d={draft} base={href('history')} item={item} reps={reps} queries={data.queries} notes={data.notes} act={setAct} />}
-        {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} base={href('outcome')} item={item} setAct={setAct} />}
+        {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live} base={href('outcome')} item={item} setAct={setAct} />}
         {at === 'resource' && <UnitResource me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} setAct={setAct} onChange={reload} reloadRef={resReload} />}
         {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
         {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} banner={banner} />}

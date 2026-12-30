@@ -47,8 +47,8 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
       // 「我的」（改版 12-16）：本期五项、声望、称号、培养路径。从头像菜单进，不上边栏
       pages: keep(['/path', t('成长主线')], ['/account', t('账号')], !s.salaryRead && !!me.has_salary && ['/salary', t('工资')], ['/guide', t('使用指南')]), more: [['/mine', t('我的')]] },
     { key: 'research', label: t('研究'), home: '/s-research', title: t('研究总览'), note: '',
-      // 科研和后台分开（1.20.35）：/research 是本人的；全中心的目录在后台 /research/all；成果并进研究单元，/outcome 只剩投稿池
-      pages: keep(['/research', t('研究')], s.seesDir && ['/research/all', t('研究目录')], ['/iterate', t('迭代')], ['/outcome/arr', t('投稿')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
+      // 科研和后台分开（1.20.35）：/research 是本人的；全中心的目录在后台 /research/all；成果并进研究单元，/outcome 只剩投稿池，1.20.37 起池子只在后台
+      pages: keep(['/research', t('研究')], s.seesDir && ['/research/all', t('研究目录')], ['/iterate', t('迭代')], s.seesDuty && ['/outcome/arr', t('投稿')], s.seesThesis && ['/thesis-overview', t('毕业论文总览')]),
       more: keep(['/research/apply', t('立项')], ['/apply', t('课题立项')], ['/promotion', t('组内宣传')], ['/paper-post', t('论文支持')], ['/parallel-report', t('平行投稿报备')]) },
     { key: 'finance', label: t('财务'), home: '/s-finance', title: t('财务总览'), note: '',
       // 第 5 步其余合并：支出（支出申请、备用金、报销咨询）、资源（申领、集群、API、调配、盘点）、项目（项目、经费卡、明细账校准、结清）、
@@ -150,6 +150,8 @@ export function sideRoute(route: string, me: NavMe, inTopic: boolean): string | 
     const kind = new URLSearchParams(query).get('kind') ?? '';
     return !dir ? '/research' : ['accept', 'publish'].includes(kind) ? '/research/all/accepted' : ['submit', 'review'].includes(kind) ? '/research/all/sub' : '/research/all';
   }
+  // 投稿池只在后台（1.20.37）：别人打开池子的地址到「研究」；一份申请的地址照旧，由页面转到研究单元的「投稿和成果」
+  if (seg === 'outcome' && (!b || b === 'p') && !s.seesDuty) return '/research';
   if (seg === 'research' && a && a !== 'apply') {
     if (a === 'all') return dir ? null : UUID.test(b) ? `/unit/${b}` : '/research';
     if (a === 'mine') return '/research';

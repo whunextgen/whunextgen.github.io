@@ -120,11 +120,11 @@ export function routeInfo(route: string, s: ShellState) {
   const seg = seg0.split('?')[0];   // /budget-year?from=… 不带年度时参数紧跟在后面
   const allowed = new Set([...groups.flatMap((g): Page[] => [[g.home, g.title], ...g.pages, ...g.more]), ...side].flatMap(([to]) => [to, `/${to.split('/')[1]}`]));   // /research/all、/outcome/arr 这样的，第一段也是许可的地址
   const LIVE_NAV: Record<string, string> = { council: '/decide', finance: '/finmeet', seminar: '/meetings', training: '/meetings', lecture: '/meetings', other: '/meetings' };
-  const current = pplR ? `/${pplR.page}` : motionId ? '/decide' : meetId ? '/meetings' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/meetings') : semCode || rehearseId ? '/meetings' : snapId || queryId ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
+  const current = pplR ? `/${pplR.page}` : motionId ? '/decide' : meetId ? '/meetings' : liveId ? (LIVE_NAV[liveKind ?? ''] ?? '/meetings') : semCode || rehearseId ? '/meetings' : snapId || queryId ? '/iterate' : asmId ? '/path' : reqId || pettyId ? '/requests' : resId ? '/resource' : cardId || fundId ? '/funds' : topicR || unitR ? '/research' : seg === 'outcome' ? '/outcome' : allowed.has(`/${seg}`) ? `/${seg}` : '/';
   const nav = navAt(route, current);   // 侧栏上的位置，比 current 细一层
   const inGroup = (g: NavGroup) => g.home === nav || [...g.pages, ...g.more].some(([to]) => to === nav);
   const group = groups.find(inGroup);
-  const title = current === '/people' ? t('名单') : current === '/recruit' ? t('招聘') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === nav)?.[1] ?? t('首页');
+  const title = current === '/people' ? t('名单') : current === '/recruit' ? t('招聘') : [...groups.flatMap((g): Page[] => [...g.pages, ...g.more, [g.home, g.title]]), ...side].find(([to]) => to === nav)?.[1] ?? (current === '/outcome' ? t('投稿') : t('首页'));
   // 纵览页（组标题进的页）在页尾列出本组全部页的入口，按权限显示
   // 首页（任务面板）不另列「我的」一组的页：边栏上都有
   const home = current === '/' ? undefined : groups.find((g) => g.home === current);
