@@ -13,6 +13,7 @@ import { addPerson, newFields } from './personActs';
 import { UnitAct, BatchButton, Cell, EDITS, EditHost, ResultLine, targetOf, textOf, type EditResult, type Open } from './edit';
 import { FilterButton, PickedLine, matches } from './Filter';
 import { ALL_PEOPLE } from './reads';
+import { joinedIn, onRoll } from '../overview/PeopleHome';
 import { CAMPUS, ROLES, byTopic, hit, modeLine, nameOf, personHref, studies, useRead, type PeopleList, type PersonPane, type PersonRow } from './data';
 import { type Act, ActHost, Button, type Col, DataTable, Empty, Loading, notify, PickBar, SearchBox, Segmented, Page } from '../kit';
 
@@ -29,6 +30,8 @@ let kept: string[] = [];   // 选中的筛选条件：换分段、进个人页�
 export function NativePeople({ me, query }: { me: Me; query: string }) {
   const params = new URLSearchParams(query), want = params.get('show') as Show;
   const show: Show = SHOWS.includes(want) ? want : 'on';
+  // 从人事总览点进来的：?joined=2026-12 这个月加入的，?rank=assistant 这一级的。只看这些人，和总览上的数一样多
+  const joined = /^\d{4}-\d{2}$/.test(params.get('joined') ?? '') ? params.get('joined')! : '', rank = joined ? '' : params.get('rank') ?? '', only = !!(joined || rank);
   const mobile = useIsMobile(), edit = can(me, 'people.manage'), director = me.role === 'director';
   const all = useRead<PeopleList>('people_list', ALL_PEOPLE);
   const ign = useRead<PeopleList>('people_list', { filter: { status: 'ignored', limit: 500 } }, show === 'ignored');
@@ -63,8 +66,8 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
   if (data.scope === 'none') return <Page><Empty action={<Button href="#/">{t('回首页')}</Button>}>{t('你的账号还没有对应的档案，请联系秘书确认。')}</Empty></Page>;
 
   const lacks = (p: PersonRow) => { if (p.missing?.length) stay.current.add(p.id); return stay.current.has(p.id); };
-  const base = show === 'ignored' ? ign.data?.rows ?? [] : data.rows.filter((p) => (show === 'on' ? p.status === 'active' || p.status === 'offroll' : show === 'none' ? p.unassigned : show === 'missing' ? lacks(p) : show === 'joining' ? p.status === 'onboarding' : p.status === 'left'));
-  const rows = base.filter((p) => (!onNow || matches(p, picks)) && (!q.trim() || hit(q, p.name, p.no, p.org ?? p.school, p.dept, p.mentor, p.city, p.direction, ...p.units.flatMap((u) => [u.name, u.topic])))).sort(byName);
+  const base = show === 'ignored' ? ign.data?.rows ?? [] : data.rows.filter((p) => (joined ? joinedIn(p, joined) : rank ? onRoll(p) && (rank === 'none' ? !p.rank : p.rank === rank) : show === 'on' ? p.status === 'active' || p.status === 'offroll' : show === 'none' ? p.unassigned : show === 'missing' ? lacks(p) : show === 'joining' ? p.status === 'onboarding' : p.status === 'left'));
+  const rows = base.filter((p) => (!onNow || only || matches(p, picks)) && (!q.trim() || hit(q, p.name, p.no, p.org ?? p.school, p.dept, p.mentor, p.city, p.direction, ...p.units.flatMap((u) => [u.name, u.topic])))).sort(byName);
   const can1 = (p: PersonRow) => edit && (p.status === 'active' || p.status === 'offroll');
   const chosen = rows.filter((p) => picked.has(p.id)), able = rows.filter(can1), ableIds = new Set(able.map((p) => p.id));
   const units = (p: PersonRow) => (p.units.length ? p.units.map((u) => u.name).join(t('、')) : p.unassigned ? t('未安排') : '');
@@ -97,18 +100,18 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
     ...(show === 'missing' ? [] : [{ key: 'units', label: topical ? t('也在') : t('研究单元'), wrap: true, sort: (p: PersonRow) => units(p), cell: (p: PersonRow, g?: string) => box('units', p, topical && p.units.length ? <span className="line-clamp-1 break-all" title={also(p, g)}>{also(p, g) || '—'}</span> : unitCell(p), g) }]),
     ...(topical ? [] : [show === 'left' ? { key: 'left', label: t('离开日期'), right: true, sort: (p: PersonRow) => p.left_on, cell: (p: PersonRow) => day(p.left_on) } : { key: 'joined', label: t('加入日期'), right: true, sort: (p: PersonRow) => p.joined_on, cell: (p: PersonRow) => box('joined', p) }])];
   const empty: Record<Show, string> = { on: t('还没有在岗的人。'), none: t('都安排好了。'), missing: t('都填全了。'), joining: t('没有待入职的人。'), left: t('还没有离开的人。'), ignored: t('没有忽略过的账号。') };
-  const chips = onNow ? picks : [], filtered = !!(q.trim() || chips.length);
+  const chips = onNow && !only ? picks : [], filtered = !!(q.trim() || chips.length);
 
   return (
     <Page wide className="space-y-4">
       {edit && show !== 'ignored' && <AccountsLine rows={data.rows} />}
       {chosen.length > 0 ? <PickBar n={chosen.length} onClear={() => setPicked(new Set())}><BatchButton people={chosen.map(targetOf)} director={director} onDone={(r) => { setPicked(new Set()); setPicking(false); setResult(r); }} /></PickBar> : <div className="flex flex-wrap items-center gap-2">
-        {show === 'ignored' ? <div className="flex items-center gap-2"><Button onClick={() => open('on')}>{t('回到名单')}</Button><span className="text-sub text-muted-foreground">{t('已忽略的登录账号')}</span></div>
+        {only ? <div className="flex items-center gap-2"><Button onClick={() => open('on')}>{t('看全部名单')}</Button><span className="text-sub text-muted-foreground">{joined ? t('{0} 年 {1} 月加入的 {2} 人', { 0: joined.slice(0, 4), 1: Number(joined.slice(5)), 2: rows.length }) : t('{0} {1} 人', { 0: rank === 'none' ? t('没填级别') : rows[0]?.rank_label ?? '', 1: rows.length })}</span></div> : show === 'ignored' ? <div className="flex items-center gap-2"><Button onClick={() => open('on')}>{t('回到名单')}</Button><span className="text-sub text-muted-foreground">{t('已忽略的登录账号')}</span></div>
           : <Segmented value={show} onChange={open} label={t('按状态看')} className="max-md:w-full" options={[['on', t('在岗 {n}', { n: n?.on ?? 0 })], ['none', t('未安排 {n}', { n: n?.unassigned ?? 0 })], ...(edit && (n?.missing || show === 'missing') ? [['missing', t('没填的 {n}', { n: n?.missing ?? 0 })] as [Show, string]] : []), ['joining', t('待入职 {n}', { n: n?.onboarding ?? 0 })], ['left', t('已离开 {n}', { n: n?.left ?? 0 })]]} />}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-md:w-full max-md:flex-none max-md:flex-wrap">
           <SearchBox className="h-8 max-md:w-full md:w-64" label={t('搜索人员')} placeholder={t('搜姓名、学校、导师、课题')} value={q} onChange={setQ} />
           {onNow && <Segmented value={by} onChange={setBy} label={t('怎么列')} className="shrink-0 max-md:w-auto max-md:shrink max-md:flex-1" options={[['', t('按人')], ['topic', t('按课题')]]} />}
-          {onNow && <FilterButton on={picks} set={setPicks} count={rows.length} />}
+          {onNow && !only && <FilterButton on={picks} set={setPicks} count={rows.length} />}
           {mobile && able.length > 1 && <Button onClick={() => { setPicking(!picking); setPicked(new Set()); }}>{picking ? t('完成') : t('选择')}</Button>}
         </div>
       </div>}

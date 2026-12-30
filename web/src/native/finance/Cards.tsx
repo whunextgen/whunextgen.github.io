@@ -19,6 +19,7 @@ import { BatchLine, type BatchDone } from './cell';
 import { CardBatch, CardCell, DangerZone, FactRows, type CardKey } from './fields';
 import { LedgerDrop } from './LedgerDrop';
 import { NewCard } from './NewCard';
+import { soonCards, validCards } from './numbers';
 import { SettleNeeds } from './SettleNeeds';
 import { type DoAct, ActHost, Acts, Button, type Col, DataTable, Empty, Loading, Note, PAGE, SelectBox, ListRow, SectionHead, Segmented, Stats, Status, TableBar, Page } from '../kit';
 import { ObjTitle, useFinBar, useFormPage, useKeep } from './kit';
@@ -56,12 +57,13 @@ function CardList({ me, f }: { me: Me; f: string }) {
   const auto = new Set((data?.funds ?? []).filter((p) => p.auto).map((p) => p.id)), loose = cards.filter((c) => auto.has(c.project_id));
   const nodes = (data?.nodes ?? []).filter((n) => live.some((c) => c.card_id === n.card_id)), byId = new Map(cards.map((c) => [c.card_id, c]));
   const status = data ? t('{0} 张在用 · 可用 {1}', { 0: live.length, 1: money(sumOf(live, 'avail')) }) : undefined;
-  const pool = f === 'settled' ? shut : f === 'loose' ? loose : live, cur = sumOf(live, 'cur'), q = kw.trim().toLowerCase();
+  const valid = validCards(cards, today()), soon = soonCards(cards, today()), run = f === 'live' || f === 'valid' || f === 'soon';
+  const pool = f === 'settled' ? shut : f === 'loose' ? loose : f === 'valid' ? valid : f === 'soon' ? soon : live, shown = f === 'valid' || f === 'soon' ? pool : live, cur = sumOf(shown, 'cur'), q = kw.trim().toLowerCase();
   const rows = pool.filter((c) => (!yr || String(c.year) === yr) && (!q || `${c.name} ${c.card_no}`.toLowerCase().includes(q)));
   const batch = useBatch(rows, may, reload);
   useFinBar({ status, primary: staff ? <Button main onClick={() => setAdding(true)}>{t('开经费卡')}</Button> : undefined }, [status]);
   if (!data) return <Loading error={error} />;
-  const segs: [string, string][] = [['live', t('在用 {0}', { 0: live.length })], ['settled', t('已结清 {0}', { 0: shut.length })], ...(loose.length || f === 'loose' ? [['loose', t('待归入 {0}', { 0: loose.length })] as [string, string]] : []), ['node', t('考核节点 {0}', { 0: nodes.length })]];
+  const segs: [string, string][] = [['live', t('在用 {0}', { 0: live.length })], ['settled', t('已结清 {0}', { 0: shut.length })], ...(loose.length || f === 'loose' ? [['loose', t('待归入 {0}', { 0: loose.length })] as [string, string]] : []), ...(f === 'valid' ? [['valid', t('有效期内 {0}', { 0: valid.length })] as [string, string]] : []), ...(f === 'soon' ? [['soon', t('60 天内到期 {0}', { 0: soon.length })] as [string, string]] : []), ['node', t('考核节点 {0}', { 0: nodes.length })]];
   // 登记信息：下达、到账、日期这些要常改的列在一张表里
   const reg = look === 'reg' && f !== 'settled', cell = (k: CardKey, right?: boolean) => (c: Card) => <CardCell c={c} k={k} may={may(c)} done={reload} right={right} clip={k === 'rule_note'} />;
   const dates: Col<Card>[] = [{ key: 'end', label: t('单据截止'), right: true, cell: (c) => (c.status === 'active' ? <CardCell c={c} k="cutoff_date" may={may(c)} done={reload} right face={fate(c)} /> : fate(c)), sort: (c) => day(c.cutoff_date) },
@@ -71,14 +73,14 @@ function CardList({ me, f }: { me: Me; f: string }) {
     : [nameCol, { key: 'year', label: t('年度'), wide: true, cell: (c) => c.year, sort: (c) => c.year },
       { key: 'cur', label: t('预算'), right: true, cell: (c) => money(c.cur), sort: (c) => num(c.cur) }, { key: 'exec', label: t('执行率'), right: true, cell: (c) => pct(num(c.actual), num(c.cur)), sort: (c) => (num(c.cur) ? num(c.actual) / num(c.cur) : 0) },
       { key: 'avail', label: t('可用'), right: true, cell: (c) => <span className="text-foreground">{c.status === 'settled' ? '—' : money(c.avail)}</span>, sort: (c) => num(c.avail) },
-      ...(f === 'live' ? [{ key: 'left', label: t('预计结余'), right: true, wide: true, cell: (c: Card) => money(cardRisk(c).left), sort: (c: Card) => cardRisk(c).left },
+      ...(run ? [{ key: 'left', label: t('预计结余'), right: true, wide: true, cell: (c: Card) => money(cardRisk(c).left), sort: (c: Card) => cardRisk(c).left },
         { key: 'risk', label: t('进度'), cell: (c: Card) => { const k = cardRisk(c); return <Status tone={k.level === 'bad' ? 'alert' : k.level === 'warn' ? 'doing' : 'done'}>{RISK[k.level]}</Status>; }, sort: (c: Card) => 'bad warn ok'.indexOf(cardRisk(c).level) }] : []), ...dates];
   return (
     <Page wide inner>
       <Segmented value={f} onChange={(k) => go(k === 'live' ? '#/funds/cards' : `#/funds/cards?f=${k}`, true)} options={segs} label={t('经费卡的范围')} className="mb-3 max-md:w-full" />
-      {f === 'live' && live.length > 0 && <div className="mb-4"><Stats items={[
-        { label: t('可用'), value: money(sumOf(live, 'avail')), sub: t('预算 − 承诺 − 决算') }, { label: t('已入账 · {0}', { 0: pct(sumOf(live, 'actual'), cur) }), value: money(sumOf(live, 'actual')) },
-        { label: t('已承诺 · {0}', { 0: pct(sumOf(live, 'commit'), cur) }), value: money(sumOf(live, 'commit')) }, { label: t('现行预算'), value: money(cur) }]} /></div>}
+      {run && shown.length > 0 && <div className="mb-4"><Stats items={[
+        { label: t('可用'), value: money(sumOf(shown, 'avail')), sub: t('预算 − 承诺 − 决算') }, { label: t('已入账 · {0}', { 0: pct(sumOf(shown, 'actual'), cur) }), value: money(sumOf(shown, 'actual')) },
+        { label: t('已承诺 · {0}', { 0: pct(sumOf(shown, 'commit'), cur) }), value: money(sumOf(shown, 'commit')) }, { label: t('现行预算'), value: money(cur) }]} /></div>}
       {f !== 'node' && pool.length > 0 && <TableBar picked={batch.rows.length} onClear={batch.clear} batch={batch.bar} search={{ value: kw, onChange: setKw, label: t('搜卡名、卡号') }}>
         {f !== 'settled' && <Segmented value={look} onChange={setLook} label={t('看哪几列')} className="max-md:flex-1" options={[['run', t('执行')], ['reg', t('登记信息')]]} />}
         <SelectBox fill label={t('按年度筛选')} value={yr} onChange={setYr} blank={t('全部年度')} options={[...new Set(pool.map((c) => c.year))].sort((a, b) => b - a).map(String)} />{batch.toggle}</TableBar>}

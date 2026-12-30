@@ -23,7 +23,7 @@ const YEAR_FILES = ['native/finance/Budget.tsx', 'pages/BudgetYear.tsx'];
 const step = (no: string, more: Spec[], ...files: string[]): FinRoute => ({ at: `${YEAR}/${no}$`, files: [...YEAR_FILES, ...files], first: YEAR_BASE, more: [...YEAR_BAR, ...more] });
 
 export const FIN_ROUTES: FinRoute[] = [
-  { at: '^/s-finance$', files: ['native/finance/Overview.tsx'], first: v('card', 'fund_project', 'line_exec', 'project', 'budget_year', 'budget_plan', 'tier_pick', 'my_todo') },
+  { at: '^/s-finance$', files: ['native/finance/Overview.tsx'], first: v('card', 'fund_project', 'line_exec', 'project', 'budget_year', 'budget_plan', 'tier_pick', 'my_todo', 'request') },
   // 预算。没写哪一步的，要等年度读回才知道走到哪步，这一步的正文由 Budget.tsx 再一次取齐
   step('0[13]', PLAN, 'pages/Plan.tsx'), step('02', DETAIL, 'pages/Budget.tsx'), step('0[46]', [...DETAIL, ...ACCOUNT], 'pages/Budget.tsx', 'pages/Issue.tsx'),
   step('05', by('year', 'budget_alloc', 'api_recharge')), step('07', v('finance_param'), 'finparam.ts'),

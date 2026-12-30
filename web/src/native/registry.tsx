@@ -16,6 +16,9 @@ const NativeRecruit = page(() => import('./people/RecruitPage').then((m) => m.Na
 const NativeCandidate = page(() => import('./people/CandidatePage').then((m) => m.NativeCandidate));
 const NativeDecide = page(() => import('./decide/DecidePage').then((m) => m.NativeDecide));
 const NativeSeminar = page(() => import('./seminar/SeminarPage').then((m) => m.NativeSeminar));
+const ResearchHome = page(() => import('./overview/ResearchHome').then((m) => m.ResearchHome));
+const PeopleHome = page(() => import('./overview/PeopleHome').then((m) => m.PeopleHome));
+const CenterHome = page(() => import('./overview/CenterHome').then((m) => m.CenterHome));
 const NativeResearch = page(() => import('./research/ResearchPage').then((m) => m.NativeResearch));
 const NativeTopic = page(() => import('./topic/TopicPage').then((m) => m.NativeTopic));
 const NativeToken = page(() => import('./token/TokenPage').then((m) => m.NativeToken));
@@ -51,7 +54,7 @@ export function preloadFirst(path: string) {
 
 // 已改写成原生页面的地址（列在这里，供测试和说明）
 export const NATIVE_PAGES = ['/', '/meetings', '/meeting/<排期>', '/unit/<编号>', '/account', '/tasks', '/tasks/<任务>', '/requests', '/requests/petty', '/requests/ask', '/req/<申请>', '/petty/<备用金>',
-  '/research', '/topic/<课题>', '/token', '/decide', '/people', '/people/<人>/<段>', '/recruit', '/recruit/<申请人>/<段>', '/seminar/<组>',
+  '/research', '/research/all', '/research/apply', '/s-center', '/s-research', '/s-people', '/topic/<课题>', '/token', '/decide', '/people', '/people/<人>/<段>', '/recruit', '/recruit/<申请人>/<段>', '/seminar/<组>',
   '/s-finance', '/budget-year', '/requests/school', '/funds', '/funds/<项目>', '/funds/cards', '/funds/cards/<卡>', '/funds/ledger', '/funds/settle', '/card/<卡>', '/fund/<项目>', '/res/<资源>', '/resource', '/resource/pool', '/resource/stock', '/resource/cluster', '/resource/api', '/staff', '/staff/salary', '/salary', '/iterate', '/outcome', '/agent', '/path', '/apply', '/thesis-overview', '/paper-post', '/promotion', '/feedback', '/finmeet', '/admin', '/admin/params', '/admin/people', '/admin/recruit', '/admin/audit'] as const;
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
@@ -77,7 +80,7 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   if (r.current === '/feedback') return <NativeFeedback me={me} route={route} />;
   if (r.itemR && r.current === `/${r.itemR.item}` && FIN_ITEMS.includes(r.itemR.item)) return <FinItemPage me={me} inTopic={inTopic} {...r.itemR} />;
   if (r.itemR?.item === 'admin' && r.current === '/admin') return <NativeSettings me={me} inTopic={inTopic} tab={r.itemR.tab} arg={r.itemR.arg} />;
-  if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />;
+  if (r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'mine' as const, arg: '' })} query={route.split('?')[1] ?? ''} />;
   if (r.pplR) {
     const { page, id, tab, query } = r.pplR;
     if (page === 'people') return id ? <NativePerson key={id} me={me} id={id} pane={isPersonPane(tab) ? tab : ''} /> : <NativePeople me={me} query={query} />;
@@ -86,6 +89,9 @@ export function nativePage(route: string, shell: ShellState): ReactNode | null {
   }
   if (r.current === '/decide') return <NativeDecide me={me} arg={route.split('?')[0].replace(/^\/decide\/?/, '')} />;
   if (r.current === '/token') return <NativeToken me={me} route={route} />;
+  if (r.current === '/s-center') return <CenterHome me={me} />;
+  if (r.current === '/s-research') return <ResearchHome />;
+  if (r.current === '/s-people') return <PeopleHome me={me} />;
   if (r.current === '/s-finance') return <FinOverview me={me} />;
   if (r.current === '/iterate') return <NativeIterate me={me} route={route} />;
   if (r.current === '/outcome') return <NativeOutcome me={me} route={route} />;

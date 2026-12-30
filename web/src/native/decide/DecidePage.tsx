@@ -3,6 +3,7 @@
 // 地址：/decide（待办的一栏）、/decide/<编号>（一件，编号也可以是所指的对象）、/decide/done|mine|check|special|history[/<编号>]。
 // 退组先谈一次 1v1、登记后才有「同意」；预算调整先由财务核对经费来源（「待核对」一栏），通过后才到中心负责人（0715）。
 // 中心负责人看全部；财务看预算调整；其他人看自己提交的。以前的决议和中心负责人特批的记录，人人可读
+import { byAge, byBlock, BLOCKS, blockOf } from './blocks';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type UnitApply } from '../../api';
 import { can, day, today } from '../../base';
@@ -71,6 +72,9 @@ function UnitDecideFiles({ id }: { id: string }) {
   return files?.length ? <Facts className="mt-4" rows={[[t('附件'), <FileLinks files={files} />]]} /> : null;
 }
 
+// 列表按研究、财务、人事分组，组里先来的在前；办完跳到下一件也照这个次序
+const rank = (x: { kind: string }) => BLOCKS.findIndex(([k]) => k === blockOf(x.kind)), inOrder = (a: Decision, b: Decision) => rank(a) - rank(b) || byAge(a, b);
+
 export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const director = me.role === 'director';
   const { data, error, reload } = useViews<{ d: Decision[]; ms: Motion[]; sp: Special[]; fc: { id: string; project_id: string; amount_from: string; amount_to: string }[]; info: { am_voter: boolean }[]; targets: { id: string; code: string; name: string; layer: string; owner_name: string | null }[];
@@ -82,14 +86,14 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   useEffect(() => { window.scrollTo(0, 0); }, [arg]);
   const [a0 = '', a1 = ''] = arg.split('/');
   const named = SEGS.find((x) => x === a0), id = named ? a1 : a0;
-  const d = data?.d ?? [], old = (a: Decision, b: Decision) => a.created_at.localeCompare(b.created_at), late = (a: Decision, b: Decision) => (b.decided_at ?? b.created_at).localeCompare(a.decided_at ?? a.created_at);
-  const todo = d.filter((x) => x.can_decide && x.status === 'open').sort(old), checks = d.filter((x) => x.can_check).sort(old);
+  const d = data?.d ?? [], late = (a: Decision, b: Decision) => (b.decided_at ?? b.created_at).localeCompare(a.decided_at ?? a.created_at);
+  const todo = d.filter((x) => x.can_decide && x.status === 'open').sort(inOrder), checks = d.filter((x) => x.can_check).sort(inOrder);
   const checker = !director && can(me, 'budget.compile'), base: Seg = director ? 'todo' : checker ? 'check' : 'mine';
   // 地址里的编号可以是这一项，也可以是所指的对象（加入申请、学期考核）
   const at = id && named !== 'special' && named !== 'history' ? d.find((x) => x.id === id) ?? d.filter((x) => x.ref_id === id).sort((a, b) => b.seq - a.seq)[0] : undefined;
   const seg: Seg = named ?? (!at ? base : director ? (at.can_check ? 'check' : at.status === 'open' ? 'todo' : 'done') : at.mine && !at.can_check ? 'mine' : checker ? 'check' : 'mine');
   const past = (data?.ms ?? []).filter((m) => m.mtype === 'main' || m.mtype === 'inquiry').sort((a, b) => b.seq - a.seq), specials = [...(data?.sp ?? [])].sort((a, b) => b.seq - a.seq);
-  const mine = d.filter((x) => x.mine).sort(late), done = d.filter((x) => x.status !== 'open').sort(late), later = d.filter((x) => x.status === 'open' && !x.can_decide && !x.can_check).sort(old), checked = d.filter((x) => x.kind === 'fixed_change' && !x.can_check && !x.mine && (!!x.fund_check || x.status !== 'open')).sort(late);
+  const mine = d.filter((x) => x.mine).sort(late), done = d.filter((x) => x.status !== 'open').sort(late), later = d.filter((x) => x.status === 'open' && !x.can_decide && !x.can_check).sort(byAge), checked = d.filter((x) => x.kind === 'fixed_change' && !x.can_check && !x.mine && (!!x.fund_check || x.status !== 'open')).sort(late);
   // 电脑上不带编号的地址显示这一栏的第一件；手机上停在列表
   const first = <T,>(xs: T[]) => (id || mobile ? undefined : xs[0]);
   const cur = at ?? (seg === 'todo' ? first([...todo, ...later]) : seg === 'check' ? first([...checks, ...checked]) : seg === 'done' ? first(done) : seg === 'mine' ? first(mine) : undefined);
@@ -153,15 +157,18 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     if (act?.next && cur) { const k = active.findIndex((x) => x.id === cur.id), rest = active.filter((x) => x.id !== cur.id), n = rest[Math.min(Math.max(k, 0), rest.length - 1)]; go(n ? `/decide/${n.id}` : listHref.slice(1), true); }
     reload();
   };
-  const segs: [Seg, string][] = [...(checker || checks.length || named === 'check' ? [['check', t('待核对')]] as [Seg, string][] : []), ...(director ? [['todo', t('待决定')], ['done', t('已办结')]] as [Seg, string][] : [['mine', t('我提交的')]] as [Seg, string][]),
+  const count = (s: string, xs: unknown[]) => (xs.length ? `${s} ${xs.length}` : s);
+  const segs: [Seg, string][] = [...(checker || checks.length || named === 'check' ? [['check', count(t('待核对'), checks)]] as [Seg, string][] : []), ...(director ? [['todo', count(t('等你'), todo)], ['done', t('已办')]] as [Seg, string][] : [['mine', t('我提交的')]] as [Seg, string][]),
     ...(director || specials.length ? [['special', t('特批')]] as [Seg, string][] : []), ['history', t('历史决议')]];
   const own = (x: Decision): string => { const s: Seg = director ? (x.can_check ? 'check' : x.status === 'open' ? 'todo' : 'done') : x.mine && !x.can_check ? 'mine' : checker ? 'check' : 'mine'; return s === seg ? `#/decide/${x.id}` : `#/decide/${seg}/${x.id}`; };
   const line = (x: Decision): PaneItem => ({ key: x.id, label: x.title, href: own(x), sub: [x.kind_label, x.proposer_name ?? t('正则'), day(x.created_at), x.status !== 'open' || !(x.can_check || x.can_decide) || (x.needs_talk && !x.talk_on) ? wait(x) : ''].filter(Boolean).join(' · ') });
   const spTitle = (x: Special) => (x.kind === 'tier' ? t('{0}：{1} 年度「{2}」', { 0: x.project_name, 1: x.year ?? '', 2: x.tier_name ?? '' }) : t('{0}：{1} 一期双周表', { 0: x.project_name, 1: x.period ? day(x.period) : '' }));
   const n = (xs: unknown[]) => (xs.length ? t('{0} 项', { 0: xs.length }) : undefined);
   const propose = voter && (seg === 'todo' || seg === 'mine' || seg === 'check') ? <MenuButton label={t('提议')} acts={proposeActs} /> : undefined;
-  const sections: PaneSection[] = seg === 'todo' ? [{ label: t('待决定'), note: n(todo), action: propose, items: todo.map(line), empty: t('没有待决定的事项。') }, ...(later.length ? [{ label: t('还没到你这里'), note: n(later), items: later.map(line), empty: '' }] : [])]
-    : seg === 'check' ? [{ label: t('待核对'), note: n(checks), action: propose, items: checks.map(line), empty: t('没有待核对的预算调整。') }, ...(checked.length ? [{ label: t('已核对'), note: n(checked), items: checked.map(line), empty: '' }] : [])]
+  // 按哪一块分组；「提议」放在第一组上
+  const grouped = (xs: Decision[], none: string): PaneSection[] => (xs.length ? byBlock(xs).map((g, i) => ({ label: g.label, note: n(g.items), action: i ? undefined : propose, items: g.items.map(line), empty: '' })) : [{ label: t('等你'), action: propose, items: [], empty: none }]);
+  const sections: PaneSection[] = seg === 'todo' ? [...grouped(todo, t('没有待决定的事项。')), ...(later.length ? [{ label: t('还没到你这里'), note: n(later), items: later.map(line), empty: '' }] : [])]
+    : seg === 'check' ? [...grouped(checks, t('没有待核对的预算调整。')), ...(checked.length ? [{ label: t('已核对'), note: n(checked), items: checked.map(line), empty: '' }] : [])]
       : seg === 'done' ? [{ label: t('已办结'), note: n(done), items: done.map(line), empty: t('还没有办结的事项。') }]
         : seg === 'mine' ? [{ label: t('我提交的'), note: n(mine), action: propose, items: mine.map(line), empty: t('你还没有提交过要中心负责人决定的事项。') }]
           : seg === 'special' ? [{ label: t('特批'), note: n(specials), items: specials.map((x) => ({ key: x.id, label: spTitle(x), href: `#/decide/special/${x.id}`, sub: [x.kind === 'tier' ? t('课题档次') : t('双周表登记'), day(x.approved_at)].join(' · ') })), empty: t('还没有特批。') }]

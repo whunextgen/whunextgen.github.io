@@ -24,11 +24,12 @@ import { Turn, landNext, turnTo, useNext, useTurn } from '../requests/turn';
 import { saveEdit } from '../../finedit';
 import { BatchLine, EditCell, eachOf, type BatchDone } from './cell';
 import { type DoAct, ActHost, Acts, Button, type Col, DataTable, Empty, type Fact, Facts, Loading, notify, PAGE, type Pick, SelectBox, ListRow, SectionHead, Segmented, Status, TableBar, Timeline, toneOf, Page } from '../kit';
+import { atFinance, noVoucher, postedIn } from './numbers';
 import { bjT, ObjTitle, useFinBar, useFormPage, useKeep } from './kit';
 
 const OPEN = ['pending', 'committed', 'at_school', 'returned'];
 const DONE = ['posted', 'rejected', 'released'];
-type Filter = 'mine' | 'open' | 'done';
+type Filter = 'mine' | 'open' | 'done' | 'finance' | 'novoucher';   // 后两种只从总览点进来时出现
 const NOLINE = 'noline';   // 状态筛选里的「没挂预算行」
 
 // 单据的表：申请、入账、采购几处共用
@@ -66,10 +67,13 @@ export const ReqTable = ({ rows, label, cols = reqCols(), initial = ['date', 'de
 };
 
 export function FinRequests({ me, arg = '', query = '' }: { me: Me; arg?: string; query?: string }) {
-  return /^[0-9a-f-]{36}$/.test(arg) ? <ReqPage key={arg} me={me} id={arg} /> : <ReqList key={arg} me={me} isNew={arg === 'new'} f={new URLSearchParams(query).get('f') as Filter | null} />;
+  return /^[0-9a-f-]{36}$/.test(arg) ? <ReqPage key={arg} me={me} id={arg} /> : <ReqList key={arg} me={me} isNew={arg === 'new'} start={startOf(query)} m={new URLSearchParams(query).get('m') ?? ''} f={new URLSearchParams(query).get('f') as Filter | null} />;
 }
 
-function ReqList({ me, isNew, f: f0 }: { me: Me; isNew: boolean; f: Filter | null }) {
+// 从研究单元「录用以后」来的：带着研究单元和这笔是什么费（?unit=<编号>&fee=page|conf）
+const FEES: Record<string, string> = { page: t('版面费'), conf: t('会议注册费') };
+const startOf = (query: string) => { const q = new URLSearchParams(query), unit = q.get('unit') ?? ''; return unit ? { unit, title: FEES[q.get('fee') ?? ''] ?? '' } : undefined; };
+function ReqList({ me, isNew, start, m = '', f: f0 }: { m?: string; me: Me; isNew: boolean; start?: { unit: string; title: string }; f: Filter | null }) {
   const staff = can(me, 'read.finance'), adds = staff || can(me, 'request.process');
   const { data, error, reload } = useViews<{ reqs: Req[]; cards: CardPick[]; subjects: Subject[]; types: ExpenseType[]; users: User[]; tags: ProjectTag[]; picks: LinePick[]; projects: Project[]; years: BudgetYear[] }>({
     reqs: ['request'], cards: ['card_pick'], subjects: ['subject'], types: ['expense_type'], users: ['users'], tags: ['project_tag'], picks: ['line_pick'], projects: ['project'], years: ['budget_year'] });
@@ -84,7 +88,8 @@ function ReqList({ me, isNew, f: f0 }: { me: Me; isNew: boolean; f: Filter | nul
   const open = reqs.filter((r) => OPEN.includes(r.status));
   const f: Filter = f0 ?? (mine.length > 0 ? 'mine' : 'open');
   const lineless = (r: Req) => !r.budget_line_id && canLine(me, r);
-  const pool = f === 'mine' ? mine : f === 'open' ? open : reqs.filter((r) => DONE.includes(r.status)), q = kw.trim().toLowerCase();
+  const month = f === 'done' && /^\d{4}-\d{2}$/.test(m) ? m : '';
+  const pool = f === 'mine' ? mine : f === 'open' ? open : f === 'finance' ? reqs.filter(atFinance) : f === 'novoucher' ? reqs.filter(noVoucher) : month ? reqs.filter((r) => postedIn(r, month)) : reqs.filter((r) => DONE.includes(r.status)), q = kw.trim().toLowerCase();
   const rows = pool.filter((r) => (!st || (st === NOLINE ? lineless(r) : reqBadge(r)[0] === st)) && (!q || [r.title, r.code, r.requester_name, r.project_name, r.line_purpose].join(' ').toLowerCase().includes(q)));
   const canNew = adds || (data?.picks.length ?? 0) > 0;
   const status = !data ? undefined : mine.length > 0 ? t('{0} 张等你办', { 0: mine.length }) : t('{0} 张在途', { 0: open.filter((r) => staff || r.requested_by === me.id).length });
@@ -93,12 +98,13 @@ function ReqList({ me, isNew, f: f0 }: { me: Me; isNew: boolean; f: Filter | nul
   if (!data) return <Loading error={error} />;
   if (page) return page;
   const units = data.projects.filter((p) => p.layer === 'paper' && p.active && (p.member || p.mine) && !data.tags.some((tv) => tv.id === p.id && tv.proposed));
-  const segs: [Filter, string][] = [...(mine.length > 0 || f === 'mine' ? [['mine', t('等我办 {0}', { 0: mine.length })] as [Filter, string]] : []), ['open', t('在途 {0}', { 0: open.length })], ['done', t('已完成')]];
+  const segs: [Filter, string][] = [...(mine.length > 0 || f === 'mine' ? [['mine', t('等我办 {0}', { 0: mine.length })] as [Filter, string]] : []), ['open', t('在途 {0}', { 0: open.length })], ['done', month ? t('{0} 月入账', { 0: Number(month.slice(5)) }) : t('已完成')],
+    ...(f === 'finance' ? [['finance', t('等财务办 {0}', { 0: pool.length })] as [Filter, string]] : []), ...(f === 'novoucher' ? [['novoucher', t('没有凭证号 {0}', { 0: pool.length })] as [Filter, string]] : [])];
   if (isNew) return (
     <Page inner>
       <ObjTitle desk title={t('新申请')} back={{ label: t('单据'), href: '#/requests' }} />
       {data.picks.length === 0 && !adds ? <Empty action={<Button href="#/requests/ask">{t('先问能不能报')}</Button>}>{noLineReason(data.years)}</Empty>
-        : <NewRequest cards={data.cards} subjects={data.subjects} types={data.types} picks={data.picks} reqs={data.reqs} canCard={staff} units={units} onDone={() => { go('#/requests?f=open', true); reload(); }} />}
+        : <NewRequest cards={data.cards} subjects={data.subjects} types={data.types} picks={data.picks} reqs={data.reqs} canCard={staff} units={units} start={start} onDone={() => { go('#/requests?f=open', true); reload(); }} />}
     </Page>
   );
   // 批量：选中的几张按各自的主操作分开，每一种一个按钮，一张一张照原来的办法办；没办成的写明是哪张、为什么。入账每张要填的不一样，用逐格可填的表

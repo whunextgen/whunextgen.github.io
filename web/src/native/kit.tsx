@@ -17,6 +17,7 @@ import type { ObjAct } from './split';
 export { Button, buttonClass, type ButtonKind } from '@/components/ui/button';
 export { CheckCircle, ConfirmDialog, FormSheet, PageSegs, ProgressRing, Segmented, SEGMENTS_MAX_PHONE, SwipeRow, type Detent, type SwipeAction } from './controls';
 export * from './field';
+export * from './chart';
 export * from './group';
 export * from './progress';
 export * from './split';
