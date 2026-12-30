@@ -259,17 +259,17 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
             <TableBox>
               <thead><tr><th>{t('核对项')}</th><th className="r">{t('要求')}</th><th className="r">{t('预算安排')}</th><th className="r">{t('差额')}</th><th>{t('说明')}</th></tr></thead>
               <tbody>
-                <tr><td>{t('到期回收的经费卡须使用完毕')}<span className="ml-2 text-small text-muted-foreground">{recall.length === 0 ? t('无跨入本年度的回收经费卡') : recall.map((c) => t('{name}（{0}）', { name: c.name, 0: day(c.settle_date ?? c.cutoff_date) })).join(t('、'))}</span></td>
+                <tr><td className="wrap">{t('到期回收的经费卡须使用完毕')}<span className="ml-2 text-small text-muted-foreground">{recall.length === 0 ? t('无跨入本年度的回收经费卡') : recall.map((c) => t('{name}（{0}）', { name: c.name, 0: day(c.settle_date ?? c.cutoff_date) })).join(t('、'))}</span></td>
                   <td className="r">{money(mustSpend)}</td><td className="r">{money(planned)}</td>
                   <td className={`r ${planned < mustSpend ? 'text-bad' : ''}`}>{money(planned - mustSpend)}</td>
-                  <td>{recall.length === 0 ? '—' : planned < mustSpend ? <Status tone="alert">{t('预算不足以用完回收经费卡')}</Status> : <Status tone="done">{t('充足')}</Status>}</td></tr>
-                <tr><td>{t('{0}的支出', { 0: QN[0] })}<span className="ml-2 text-small text-muted-foreground">{t('只能由可结转的经费卡列支：')}{carry.length === 0 ? t('无可结转的经费卡') : carry.map((c) => c.name).join(t('、'))}</span></td>
+                  <td>{recall.length === 0 ? '—' : planned < mustSpend ? <Status tone="alert">{t('预算不足以用完回收经费卡')}</Status> : <Status tone="done" className="whitespace-nowrap">{t('充足')}</Status>}</td></tr>
+                <tr><td className="wrap">{t('{0}的支出', { 0: QN[0] })}<span className="ml-2 text-small text-muted-foreground">{t('只能由可结转的经费卡列支：')}{carry.length === 0 ? t('无可结转的经费卡') : carry.map((c) => c.name).join(t('、'))}</span></td>
                   <td className="r">{money(early)}</td><td className="r">{money(carryAvail)}</td>
                   <td className={`r ${carryAvail < early ? 'text-bad' : ''}`}>{money(carryAvail - early)}</td>
-                  <td>{early === 0 ? '—' : carryAvail < early ? <Status tone="alert">{t('可结转资金不足以垫付')}</Status> : <Status tone="done">{t('充足')}</Status>}</td></tr>
+                  <td>{early === 0 ? '—' : carryAvail < early ? <Status tone="alert">{t('可结转资金不足以垫付')}</Status> : <Status tone="done" className="whitespace-nowrap">{t('充足')}</Status>}</td></tr>
               </tbody>
             </TableBox>
-            <p className="mb-3 px-1 text-sub text-muted-foreground">{t('回收经费卡的要求取各卡当前可用额；{0}的预算安排取可结转经费卡当前可用额。差额的处理由中心负责人决定。', { 0: QN[0] })}</p>
+            <p className="mt-3 px-1 text-sub text-muted-foreground">{t('回收经费卡的要求取各卡当前可用额；{0}的预算安排取可结转经费卡当前可用额。差额的处理由中心负责人决定。', { 0: QN[0] })}</p>
           </section>
           <section>
             <SectionHead>{t('按科目汇总')}</SectionHead>
@@ -314,7 +314,7 @@ export function BudgetPage({ me, start, part, only }: { me: Me; start: string; p
         const ti = topicInfo(p), kt = tierOf(ti.k?.tier_id ?? null), dt = tierOf(ti.k?.decided_tier_id ?? null);
         return (
           <section key={p.id} id={`p-${p.id}`}>
-            <SectionHead>{p.name} <Status tone={toneOf(tone)}>{st}</Status></SectionHead>
+            <SectionHead>{p.name} <Status className="ml-2 font-normal" tone={toneOf(tone)}>{st}</Status></SectionHead>
             <p className="mb-3 px-1 text-sub text-muted-foreground">{p.code} · {KIND[p.kind]}{p.owner_name ? t(' · 负责人 {owner_name}', { owner_name: p.owner_name }) : ''}{b?.submitted_at ? ` · ${b.submitted_by_name ?? ''} ${day(b.submitted_at)} ${b.status === 'submitted' ? t('提交') : t('提交过，已撤回或退回')}` : ''}</p>
             {!legacy && (ti.direct
               ? <p className="mb-3 px-1 text-sub text-muted-foreground">{tn('金额由预算方案直接确定：{0}，不参加档次评定。课题连同研究单元已填明细 {1}，合计不得超过这个金额。', { 0: money(ti.direct.amount), 1: money(ti.filled) })}</p>

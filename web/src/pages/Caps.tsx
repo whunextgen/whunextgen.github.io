@@ -84,7 +84,7 @@ export function CapsPage({ me, start, part }: { me: Me; start: string; part: 'ca
   if (part === 'approve') return <>{pendingCard || <section><SectionHead>{t('待审批的提高上限申请')}</SectionHead><Empty>{t('暂无待审批的提高上限申请。')}</Empty></section>}{pastCard}{dialog}</>;
   return (
     <>
-      <p className="mb-4 px-1 text-sub text-muted-foreground">{t('各课题的年度预算额度由中心负责人按档设定上限；课题连同下属研究单元的预算合计不得超过上限。各课题上限合计低于年度总预算的部分为机动，用于年中提高上限和超预算支出。')}</p>
+      <p className="mt-8 mb-4 px-1 text-sub text-muted-foreground">{t('各课题的年度预算额度由中心负责人按档设定上限；课题连同下属研究单元的预算合计不得超过上限。各课题上限合计低于年度总预算的部分为机动，用于年中提高上限和超预算支出。')}</p>
       <Stats className="mb-6" items={[
         { label: t('年度总预算'), value: total == null ? t('尚未确定') : money(total), sub: y.fixed_total != null ? t('核定数合计') : y.granted_amount != null ? t('学校批复数') : t('学校批复后确定') },
         { label: t('各课题上限合计'), value: money(sumCap), sub: t('{length} 个课题{0}', { length: bigs.length, 0: unset ? t('，{unset} 个尚未设定', { unset }) : '' }) },

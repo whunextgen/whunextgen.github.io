@@ -55,7 +55,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
   // 第 06 步：学校下达。财务岗按项目报学校（第 05 步）、学校下达后在这里登记，年度进入执行
   const school = (
     <section id="school-issue">
-      <SectionHead>{t('学校下达')} {y.stage === 'fixed' ? <Status tone="wait">{t('未登记')}</Status> : y.stage === 'issued' ? <Status tone="done">{t('已登记')}</Status> : <Status tone="off">{t('已决算')}</Status>}</SectionHead>
+      <SectionHead>{t('学校下达')} {y.stage === 'fixed' ? <Status className="ml-2 font-normal" tone="wait">{t('未登记')}</Status> : y.stage === 'issued' ? <Status className="ml-2 font-normal" tone="done">{t('已登记')}</Status> : <Status className="ml-2 font-normal" tone="off">{t('已决算')}</Status>}</SectionHead>
       <p className="mb-3 px-1 text-sub text-muted-foreground">{y.stage === 'fixed' ? t('学校在学校系统下达后，财务岗按项目登记：选已有的经费卡或新开一张，填各科目的学校下达数；04 放在这个项目上、还没挂卡的份和等着的支出申请随即挂上这张卡，可以照常审批。科目对不上的回 04 重放。各项目都登记后，点「登记学校已下达」，年度进入第 07 步执行：调剂、调整核定数、复盘开放；没有明细的课题不能再提交明细。')
         : y.stage === 'issued' ? t('{0} 登记学校已下达，年度在执行中。', { 0: day(y.issued_at) }) : t('{year} 年度已决算。', { year })}</p>
       <p className="mb-4 px-1 text-sub text-muted-foreground" id="school-cards-hint">{tn('这里只列 04 有放法的项目。不在本年度预算里的项目，到「{0}」在该项目上点「开经费卡」；全部经费卡在「{1}」。', { 0: <a href="#/funds">{t('项目 › 项目')}</a>, 1: <a href="#/funds/cards">{t('项目 › 经费卡')}</a> })}</p>
@@ -80,7 +80,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
   return (
     <>
       <section id="issue">
-        <SectionHead>{t('核算')} {y.stage === 'fixed' ? <Status tone="wait">{t('核算中')}</Status> : y.stage === 'issued' ? <Status tone="done">{t('学校已下达')}</Status> : <Status tone="off">{t('已决算')}</Status>}</SectionHead>
+        <SectionHead>{t('核算')} {y.stage === 'fixed' ? <Status className="ml-2 font-normal" tone="wait">{t('核算中')}</Status> : y.stage === 'issued' ? <Status className="ml-2 font-normal" tone="done">{t('学校已下达')}</Status> : <Status className="ml-2 font-normal" tone="off">{t('已决算')}</Status>}</SectionHead>
         <p className="mb-3 px-1 text-sub text-muted-foreground">{y.stage === 'fixed' ? t('把每一行的核定数放到项目·科目上，不用卡号；经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人。当年各课题的各行都放完后，在工具栏点「核算完成」，整年一轮定完，各课题一起即可提交支出申请。核算完成后，到第 05 步按项目汇总报学校，学校下达后在第 06 步登记。')
           : y.stage === 'issued' ? t('{0} 登记学校已下达。复盘时调增核定数的行须在此补放到项目·科目上；调减部分系统已自动收回。', { 0: day(y.issued_at) }) : t('{year} 年度已决算，核算记录仅供查看。', { year })}</p>
         {unmapped.length > 0 && <Note tone="bad" className="my-3">{tn('以下预算科目尚未对应学校科目，「按建议填」给不出科目：{0}。', { 0: unmapped.join(t('、')) })}<a href={yearHref('', 'settings')}>{t('前往年度预算的设置')}</a></Note>}

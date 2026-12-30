@@ -91,10 +91,10 @@ export function RequestTable({ me, rows, subjectName, cardName, userName, cards,
               {cardName && <td>{cardName.get(r.card_id ?? '') ?? (!r.card_id && r.fund_project_name ? t('还没有经费卡（{0}）', { 0: r.fund_project_name }) : '—')}</td>}
               <td className="wrap">{r.project_name ?? projectName?.get(r.project_id ?? '') ?? '—'}<div className="mt-1 text-small text-muted-foreground">{r.line_purpose ?? subjectName?.get(r.subject_id) ?? ''}</div></td>
               <td className="r">{money(r.amount)}{num(r.over_amount) > 0 && <div className="mt-1 text-small text-bad">{t('超预算')} {money(r.over_amount)}</div>}</td>
-              <td>{r.status === 'posted' ? <>{day(r.posted_on)}<div className="mt-1 text-small text-muted-foreground">{t('已入账')}{r.voucher_no ? ` ${r.voucher_no}` : ''}</div></> : day(r.eta_date)}</td>
-              <td><Status tone={toneOf(reqBadge(r)[1])}>{reqBadge(r)[0]}</Status><Flow status={r.status} />
+              <td>{r.status === 'posted' ? <>{day(r.posted_on)}<div className="mt-1 text-small text-muted-foreground">{t('已入账')}{r.voucher_no ? ` ${r.voucher_no}` : ''}</div></> : <span className="whitespace-nowrap">{day(r.eta_date)}</span>}</td>
+              <td><Status className="whitespace-nowrap" tone={toneOf(reqBadge(r)[1])}>{reqBadge(r)[0]}</Status><Flow status={r.status} />
                 {r.step && (r.confirmed_by_name || r.checked_by_name) && <div className="mt-1 text-small text-muted-foreground">{[r.confirmed_by_name && (r.self_confirmed ? t('负责人本人提交') : t('{confirmed_by_name} 已确认', { confirmed_by_name: r.confirmed_by_name })), r.checked_by_name && t('{checked_by_name} 已核对', { checked_by_name: r.checked_by_name })].filter(Boolean).join(' · ')}</div>}</td>
-              <td><div className="flex flex-wrap justify-end gap-2">{acts.map((a) => <Button key={a.label} size="sm" kind={a.danger ? 'danger' : 'normal'} onClick={() => setAct(a)}>{a.label}</Button>)}</div></td>
+              <td><div className="flex flex-wrap gap-2 md:justify-end">{acts.map((a) => <Button key={a.label} size="sm" kind={a.danger ? 'danger' : 'normal'} onClick={() => setAct(a)}>{a.label}</Button>)}</div></td>
             </tr>
           );
         })}</tbody>

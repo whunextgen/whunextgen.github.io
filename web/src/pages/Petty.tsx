@@ -50,12 +50,12 @@ export function TrackPage({ me }: { me: Me }) {
       <Stats className="mb-6" items={[
         { label: t('在途事项'), value: items.length, sub: types.map((tv) => `${t(tv)} ${items.filter((i) => i.type === tv).length}`).join(' · ') },
         { label: t('紧急、加急'), value: <span className={items.some((i) => i.flag) ? 'text-bad' : undefined}>{items.filter((i) => i.flag).length}</span>, sub: t('优先排列') },
-        { label: t('等待超过 7 天'), value: <span className={slow ? 'text-warn' : undefined}>{slow}</span>, sub: t('自提交之日起计算') },
+        { label: t('等待超过 7 天'), value: slow, sub: t('自提交之日起计算') },
         { label: t('学校退回'), value: <span className={data.reqs.some((r) => r.status === 'returned') ? 'text-bad' : undefined}>{data.reqs.filter((r) => r.status === 'returned').length}</span>, sub: t('财务岗变更经费卡或释放') }]} />
       <section>
         <SectionHead note={t('各事项当前等待对象')}>{staff ? t('全部在途事项') : resStaff ? t('在途事项（资源申请为全部，其余为本人的）') : t('我的在途事项')}</SectionHead>
         <p className="mb-3 px-1 text-sub text-muted-foreground">{t('本页仅供查看，不办理业务：支出申请（含紧急支出）、备用金、资源申请中尚未办结的事项均列于此，按紧急程度和提交先后排序。需办理的，点击右侧链接进入对应页面。')}</p>
-        <Segmented className="mb-3" label={t('类型')} value={type} onChange={setType} options={[['', `${t('全部')} ${items.length}`], ...types.map((tv): [string, string] => [tv, `${tv} ${items.filter((i) => i.type === tv).length}`])]} />
+        <div className="mb-3 overflow-x-auto"><Segmented className="min-w-max [&>button]:flex-auto" label={t('类型')} value={type} onChange={setType} options={[['', `${t('全部')} ${items.length}`], ...types.map((tv): [string, string] => [tv, `${tv} ${items.filter((i) => i.type === tv).length}`])]} /></div>
         {shown.length === 0 ? <Empty>{t('暂无在途事项。')}</Empty> : (
           <TableBox>
             <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th>{t('申请人')}</th><th className="r">{t('金额 / 数量')}</th><th>{t('提交日期')}</th><th className="r">{t('已等待')}</th><th>{t('状态')}</th><th>{t('当前等待')}</th><th /></tr></thead>
@@ -70,7 +70,7 @@ export function TrackPage({ me }: { me: Me }) {
       <section>
         <SectionHead note={t('预算、人事、考核、议题、任务等，各线待办里还没办完的；每件列出在等谁')}>{t('其他在办的事')}</SectionHead>
         <p className="mb-3 px-1 text-sub text-muted-foreground">{t('中心负责人看全部；其他人看自己在等的和自己经手过的。点「去看」进入办理页。')}</p>
-        {tags.length > 1 && <div className="mb-3 overflow-x-auto"><Segmented label={t('其他在办的事')} value={kind} onChange={setKind} options={[['', `${t('全部')} ${others.length}`], ...tags.map((g): [string, string] => [g, `${g} ${others.filter((o) => o.tag === g).length}`])]} /></div>}
+        {tags.length > 1 && <div className="mb-3 overflow-x-auto"><Segmented className="min-w-max [&>button]:flex-auto" label={t('其他在办的事')} value={kind} onChange={setKind} options={[['', `${t('全部')} ${others.length}`], ...tags.map((g): [string, string] => [g, `${g} ${others.filter((o) => o.tag === g).length}`])]} /></div>}
         {shownOthers.length === 0 ? <Empty>{t('暂无。')}</Empty> : (
           <TableBox>
             <thead><tr><th>{t('类型')}</th><th>{t('事项')}</th><th>{t('在等')}</th><th>{t('起始')}</th><th className="r">{t('已等待')}</th><th>{t('期限')}</th><th /></tr></thead>

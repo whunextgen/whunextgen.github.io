@@ -276,6 +276,12 @@ html[data-text="4"] { font-size: 19px; }
 
 /* 自己写行的表（native/table.tsx 的 TableBox）：外框里的字号、格距、对齐。r 靠右的数，wrap 成段的字，sum 合计行 */
 @layer components {
+  /* 旧样式里 --card 是未定义的，部件的底色在这里补回；写成链接的按钮不带下划线。Legacy 去掉后一起删 */
+  [data-legacy] .bg-card { --card: var(--zz-surface); }
+  [data-legacy] a:is([data-slot=button], [data-row]) { text-decoration: none; }
+  main [data-legacy] button:is([role=checkbox], [role=switch])[data-slot][data-slot] { min-height: 0; padding: 0; }
+  [data-legacy] [data-slot=checkbox-indicator] { grid-template-columns: none; gap: 0; }   /* 旧样式的 .grid 和工具类重名 */
+  [data-legacy] button:is([role=radio], [data-row], [aria-expanded]):not([data-slot]) { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: inherit; }
   [data-table-box] > table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--zz-sub); font-variant-numeric: tabular-nums; }
   [data-table-box] > table > * > tr > :is(th, td) { width: auto; padding: 12px; border: 0; border-bottom: 1px solid var(--zz-sep); vertical-align: top; text-align: left; white-space: nowrap; font-size: inherit; font-weight: 400; color: inherit; }
   [data-table-box="tight"] > table > * > tr > :is(th, td) { padding: 8px; }
@@ -361,6 +367,13 @@ main .zz-stack .scroll[data-tight] td select { max-width: 11rem; }
   main .zz-stack table tr > td[data-l]:not(:first-child)::before { content: attr(data-l) ' '; color: var(--zz-label-2); }
   main .zz-stack table tr > [data-none] { display: none; }
   main .zz-stack table td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
+}
+/* 套在旧样式里的 TableBox：叠成一行一块、或格内换行时，左右留白不丢。随 Legacy 一起删 */
+@media (max-width: 767px) { main [data-stack] [data-legacy] [data-table-box] > table tr { padding-inline: 16px; } }
+@media (min-width: 768px) {
+  main [data-stack] [data-legacy] [data-table-box] > table[data-many] tr { padding-inline: 16px; }
+  main .zz-stack .scroll[data-table-box][data-tight] tr > :first-child { padding-left: 12px; }
+  main .zz-stack .scroll[data-table-box][data-tight] tr > :last-child { padding-right: 12px; }
 }
 /* 一页分成几节的旧组件（native/finance/Sections.tsx）：按钮和列名不折成一字一行；页头的按钮已搬进工具栏 */
 main .zz-sections :is(td, th) button { white-space: nowrap; }

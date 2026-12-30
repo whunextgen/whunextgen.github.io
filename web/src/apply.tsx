@@ -1,5 +1,6 @@
 import { Button, CheckLine, FormSheet, Input, Labeled, Note, SelectBox, Textarea } from './native/kit';
 import { NextIcon } from './native/icons';
+import { useIsMobile } from './hooks/use-mobile';
 import { useEffect, useState, type ReactNode } from 'react';
 import { postForm, rpc, view } from './api';
 import { AldineNote, AldinePicker, PdfUpload, SharedCheck, SourceTabs, aldineErrText, aldineForm, pdfFor, needsPdf, type Authors } from './aldine';
@@ -34,7 +35,9 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
     const free = r.snapshots.filter((s) => !s.applied && !s.early);
     setPick(free[0]?.id ?? (r.units[0] ? `unit:${r.units[0].id}` : ''));
   }).catch((e) => setErr((e as Error).message)); }, [seminar, session]);
-  const title = info ? t('{0}：{name}主题研讨会{1}', { 0: word('pitchSubmit'), name: info.seminar.name, 1: info.session ? t('（{starts_at}，{0}截止 {cfp_until}）', { starts_at: info.session.starts_at, 0: word('pitch'), cfp_until: info.session.cfp_until }) : '' }) : word('pitchSubmit');
+  const mobile = useIsMobile();
+  const when = info?.session ? t('（{starts_at}，{0}截止 {cfp_until}）', { starts_at: info.session.starts_at, 0: word('pitch'), cfp_until: info.session.cfp_until }) : '';
+  const title = info ? t('{0}：{name}主题研讨会{1}', { 0: word('pitchSubmit'), name: info.seminar.name, 1: mobile ? '' : when }) : word('pitchSubmit');
   const unit = pick.startsWith('unit:') ? info?.units.find((u) => u.id === pick.slice(5)) : undefined;
   const inline = !!unit;
   // 研究单元以前的阶段稿：从 Aldine 交的，自上一份的版本号以来的提交才算本期的改动
@@ -67,10 +70,13 @@ export function ApplyDialog({ seminar, session, me, period, onClose }: { seminar
   };
   const applied = info?.snapshots.filter((s) => s.applied) ?? [];
   const others = (info?.snapshots ?? []).filter((s) => !s.applied && !s.early).flatMap((s) => (s.others ?? []).map((o, i) => ({ s, o, key: `${s.id}:${i}` })));
+  // 手机上标题栏放不下场次和这么长的按钮：场次写在标题下面，按钮放到表单末尾
+  const ready = !!info && !info.closed, blocked = !pick || (inline && mode === 'aldine' && !ald);
+  const doneLabel = inline ? (mode === 'aldine' ? t('编译并{0}', { 0: word('pitchSubmit') }) : t('{0}并{1}', { 0: actName('submit', 'snapshot'), 1: word('pitchSubmit') })) : word('pitchSubmit');
   return (
-    <FormSheet open wide onClose={() => onClose(false)} title={title} form={info && !info.closed ? 'apply-form' : undefined} busy={!!busy} doneDisabled={!pick || (inline && mode === 'aldine' && !ald)}
-      doneLabel={inline ? (mode === 'aldine' ? t('编译并{0}', { 0: word('pitchSubmit') }) : t('{0}并{1}', { 0: actName('submit', 'snapshot'), 1: word('pitchSubmit') })) : word('pitchSubmit')}
-      footer={info && !info.closed ? undefined : <Button onClick={() => onClose(false)}>{info?.closed ? t('关闭') : t('取消')}</Button>}>
+    <FormSheet open wide onClose={() => onClose(false)} title={title} description={mobile && when ? when : undefined} form={ready && !mobile ? 'apply-form' : undefined} busy={!!busy} doneDisabled={blocked} doneLabel={doneLabel}
+      footer={!ready ? <Button onClick={() => onClose(false)}>{info?.closed ? t('关闭') : t('取消')}</Button>
+        : mobile ? <><Button main type="submit" form="apply-form" disabled={!!busy || blocked}>{busy ? t('处理中…') : doneLabel}</Button><Button onClick={() => onClose(false)}>{t('取消')}</Button></> : undefined}>
       <form id="apply-form" className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {!info ? <div className="text-sub text-muted-foreground">{err || t('正在读取…')}</div> : info.closed ? <>
           <Note tone="bad">{info.closed}</Note>

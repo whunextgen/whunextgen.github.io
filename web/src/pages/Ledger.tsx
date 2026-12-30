@@ -1,7 +1,8 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { type ApiError, rpc, type Card, type Req } from '../api';
 import { money } from '../base';
-import { Button, CheckLine, Labeled, Note, SectionHead, Status, TableBox } from '../native/kit';
+import { Pane } from '../native/pane';
+import { Button, CheckLine, Labeled, Note, Status, TableBox } from '../native/kit';
 import { amt, parse } from './Import';
 import { readXls } from '../xls';
 import { t, tn } from '../i18n';
@@ -88,8 +89,7 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
   };
 
   return (
-    <section onDragOver={(e) => e.preventDefault()} onDrop={drop}>
-      <SectionHead note={t('学校财务系统导出的项目收支明细账')}>{t('导入明细账')}</SectionHead>
+    <Pane title={t('导入明细账')} note={t('学校财务系统导出的项目收支明细账')}><div onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       <p className="mb-3 px-1 text-sub text-muted-foreground">{t('上传学校财务系统导出的该经费卡的明细账（.xls 或 CSV）。收入行逐笔保存并据此更新下达数和已到账，年初余额记为上年结转，支出行记为已入账的支出，期末余额用于更新学校余额；学校余额按这些明细核对。系统先列出与中台现有记录的差异，确认后写入；已导入过的行不会重复写入。文件仅在浏览器中读取。')}</p>
       {msg && <Note className="my-3" tone={msg[0] === 'bad' ? 'bad' : undefined}>{msg[1]}</Note>}
       <Labeled id="led-1" label={t('选择明细账文件，或直接拖到这里')}>
@@ -132,6 +132,6 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
             <Button kind="primary" disabled={busy || (view.fresh.length === 0 && !setIncome && !(setBalance && led.ending != null) && pooled === card.pooled)} onClick={confirm}>{busy ? t('写入中…') : t('确认导入')}</Button></div>
         </>
       )}
-    </section>
+    </div></Pane>
   );
 }

@@ -37,12 +37,12 @@ function NewChange({ cardId, cells, onDone, onCancel }: { cardId: string; cells:
         <thead><tr><th>{t('科目')}</th><th className="r">{t('现行预算')}</th><th className="r">{t('可用')}</th><th className="r">{t('调整（元）')}</th><th className="r">{t('调整后')}</th></tr></thead>
         <tbody>{cells.map((x) => { const d = Number(delta[x.subject_id] || 0); return (
           <tr key={x.subject_id}><td>{x.subject_name}</td><td className="r">{money(x.cur)}</td><td className="r">{money(x.avail)}</td>
-            <td className="r"><Input type="number" step="0.01" aria-label={t('{subject_name} 调整金额', { subject_name: x.subject_name })} value={delta[x.subject_id] ?? ''}
+            <td className="r"><Input type="number" step="0.01" className="ml-auto w-32 text-right tabular-nums" aria-label={t('{subject_name} 调整金额', { subject_name: x.subject_name })} value={delta[x.subject_id] ?? ''}
               onChange={(e) => setDelta({ ...delta, [x.subject_id]: e.target.value })} /></td>
             <td className={`r ${num(x.cur) + d < 0 || -d > num(x.avail) ? 'text-bad' : ''}`}>{d ? money(num(x.cur) + d) : '—'}</td></tr>); })}</tbody>
       </TableBox>
       <p className="my-2 px-1 text-small text-muted-foreground">{tn('调出 {0}，调入', { 0: money(out) })} {money(out + net)}{Math.abs(net) >= 0.005 && t('，尚有 {0} 未配平', { 0: money(-net) })}</p>
-      <Labeled id="chg-1" label={t('变更原因')}>
+      <Labeled className="mt-4" id="chg-1" label={t('变更原因')}>
               <Input id="chg-1" required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Labeled>
       {error && <Note tone="bad" className="my-3">{error}</Note>}
       <div className="mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onCancel}>{t('取消')}</Button>
@@ -115,9 +115,9 @@ function useBudgetFill({ card: at, cells, first, onDone }: { card?: Card; cells:
     setBusy(false);
   };
   return { rows, open, box, on: !!rows,
-    amount: (r: BRow, i: number) => <span className="grid gap-1"><Input data-fill={`a:${r.key}`} inputMode="decimal" className="fill-num" aria-label={t('{0} 年初预算', { 0: r.name || t('预算科目') })} value={r.amount} onChange={(e) => set(r.key, { amount: e.target.value.replace(/[,，\s¥]/g, ''), pasted: false })} onKeyDown={(e) => onKey(e, i, 'a')} onPaste={(e) => onPaste(e, i)} />
+    amount: (r: BRow, i: number) => <span className="grid grid-cols-[minmax(0,1fr)] gap-1 md:ml-auto md:w-32"><Input data-fill={`a:${r.key}`} inputMode="decimal" className="fill-num" aria-label={t('{0} 年初预算', { 0: r.name || t('预算科目') })} value={r.amount} onChange={(e) => set(r.key, { amount: e.target.value.replace(/[,，\s¥]/g, ''), pasted: false })} onKeyDown={(e) => onKey(e, i, 'a')} onPaste={(e) => onPaste(e, i)} />
       {r.id && cents(r.amount) !== r.orig && <span className="text-small text-muted-foreground">{t('原来 {0}', { 0: money(r.orig) })}</span>}</span>,
-    name: (r: BRow, i: number) => (r.fixed ? r.name : <span className="fill-name flex items-center gap-2"><Input data-fill={`n:${r.key}`} aria-label={t('预算科目名称')} maxLength={40} placeholder={t('科目名，照任务书写')} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} onKeyDown={(e) => onKey(e, i, 'n')} onPaste={(e) => onPaste(e, i)} />
+    name: (r: BRow, i: number) => (r.fixed ? r.name : <span className="fill-name flex items-center gap-2"><Input data-fill={`n:${r.key}`} className="min-w-40" aria-label={t('预算科目名称')} maxLength={40} placeholder={t('科目名，照任务书写')} value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} onKeyDown={(e) => onKey(e, i, 'n')} onPaste={(e) => onPaste(e, i)} />
       {!r.id && rows!.length > 1 && <Button size="sm" onClick={() => setRows(rows!.filter((x) => x.key !== r.key))}>{t('去掉')}</Button>}</span>),
     // 表下面一直看得到：已分多少、下达多少、还差多少
     bar: rows && <form onSubmit={save} className="fill-bar">
@@ -222,7 +222,7 @@ export function CardPage({ me, id }: { me: Me; id: string; parts?: boolean }) {
   const mine = (r: Req) => canPost && r.status === 'posted';
   const lineCell = (r: Req) => <td className="wrap pl-8"><div className="one-req"><span className="text-small text-muted-foreground">{when(r)}</span>
     {mine(r) ? <span className="grow"><EditCell col="req-title" label={t('摘要')} text={r.title} {...fixPosted(r, 'title')} /></span> : <a className={r.status === 'released' ? 'grow line-through' : 'grow'} href={`#/req/${r.id}`}>{r.title}</a>}
-    {r.school_name && <span className="text-small text-muted-foreground">{r.school_name}</span>}{r.status !== 'posted' && <Status tone={toneOf(r.status === 'released' ? '' : REQ[r.status][1])}>{r.status === 'released' ? t('已冲销') : REQ[r.status][0]}</Status>}
+    {r.school_name && <span className="text-small text-muted-foreground">{r.school_name}</span>}{r.status !== 'posted' && <Status className="whitespace-nowrap" tone={toneOf(r.status === 'released' ? '' : REQ[r.status][1])}>{r.status === 'released' ? t('已冲销') : REQ[r.status][0]}</Status>}
     <Button size="sm" href={`#/req/${r.id}`} aria-label={t('看单据：{0}', { 0: r.title })}>{r.status === 'posted' || r.status === 'released' ? t('看单据') : t('去单据办')}</Button>{mine(r) && <Button size="sm" kind="danger" onClick={() => voidAct(r)}>{t('冲销')}</Button>}</div></td>;
   // 长的先列 30 条：在途支出、收入明细、展开的逐笔支出
   const openCut = cut(open, '在途');
@@ -264,7 +264,7 @@ export function CardPage({ me, id }: { me: Me; id: string; parts?: boolean }) {
               <Button size="sm" onClick={() => setAct({ label: t('保存'), title: t('新增预算科目'), hint: t('名称照任务书的预算表写。金额的更正由中心负责人办理。'), fields: [{ name: 'name', label: t('名称') }], run: (v) => rpc('save_card_subject', { id: null, card_id: c.card_id, name: v.name }) })}>{t('新增预算科目')}</Button>
               <span className="text-small text-muted-foreground">{c.locked ? t('年初预算录过了，填错的由中心负责人更正；这张卡的科目锁定，不能调整。') : <>{t('年初预算录过了，填错的由中心负责人更正；要在科目之间调的，')}<a href={`#/funds/cards/${c.card_id}?s=${encodeURIComponent(t('预算变更'))}`}>{t('去发起预算变更')}</a></>}</span></div>}
             {used.length === 0 && !fill.on ? (<Empty>{t('该经费卡尚未录入明细。')}{editable && !canBudget && t('明细由财务岗录入。')}</Empty>) : (<div ref={fill.box}>
-              <TableBox>
+              <TableBox tight>
                 <thead><tr><th>{t('预算科目')}</th><th className="r">{t('下达数')}</th><th className="r">{t('变更')}</th><th className="r">{t('现行预算')}</th><th className="r">{t('决算数')}</th>
                   <th className="r">{t('承诺')}</th><th className="r">{t('可用')}</th><th>{t('执行')}</th>{editable && <th />}</tr></thead>
                 <tbody>
@@ -276,7 +276,7 @@ export function CardPage({ me, id }: { me: Me; id: string; parts?: boolean }) {
                       <tr key={x.subject_id}><td>{br ? fill.name(br, bi) : x.subject_name}{isSchool(x) && <span className="ml-2 text-small text-muted-foreground"> {t('学校科目')} {x.subject_code}{own.length > 0 ? t('，尚未对应预算科目') : ''}</span>}{more(`c:${x.subject_id}`, ls.length)}</td><td className="r">{br ? fill.amount(br, bi) : canBudget && !fill.on && budgetCells.includes(x) ? <Button kind="bare" className="fill-cell text-right tabular-nums" aria-label={t('改{0}的{1}', { 0: x.subject_name, 1: t('下达数') })} onClick={() => fill.open(x.subject_id)}>{money(x.orig)}</Button> : money(x.orig)}</td><td className="r">{num(x.adj) ? money(x.adj) : '—'}</td>
                         <td className="r">{money(x.cur)}</td><td className="r">{money(x.actual)}</td><td className="r">{money(x.commit)}</td>
                         <td className={`r ${num(x.avail) < 0 ? 'text-bad' : ''}`}>{money(x.avail)}</td>
-                        <td><Bar className="my-2 min-w-24" value={num(x.actual)} also={num(x.commit)} max={num(x.cur)} label={t('决算 {0}，承诺 {1}', { 0: pct(num(x.actual), num(x.cur)), 1: pct(num(x.commit), num(x.cur)) })} /></td>
+                        <td><Bar className="my-2 min-w-16" value={num(x.actual)} also={num(x.commit)} max={num(x.cur)} label={t('决算 {0}，承诺 {1}', { 0: pct(num(x.actual), num(x.cur)), 1: pct(num(x.commit), num(x.cur)) })} /></td>
                         {editable && <td className="r"><div className="flex flex-wrap justify-end gap-2">{subjectActs(x)}</div></td>}</tr>,
                       // 预算科目下列出对应的学校科目和各自的入账
                       ...(isOwn(x) ? data.maps.filter((m) => m.subject_id === x.subject_id).map((m) => { const rs = sch.filter((r) => tail(r.school_name) === m.ledger_name); return (

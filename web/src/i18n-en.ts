@@ -11626,4 +11626,6 @@ export const EN: Record<string, string> = {
   "打开 Aldine：{name}": "Open Aldine: {name}",
   "另有 {n} 篇": "{n} more",
   "前作 {n} 篇": "{n} prior",
+  // ui-fin：财务一组改用部件
+  "（下一场）": " (next)",
 };

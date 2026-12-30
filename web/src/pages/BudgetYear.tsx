@@ -277,8 +277,8 @@ function ApplyStep({ me, y, setAct }: { me: Me; y: BudgetYear; setAct: (a: Act) 
           <thead><tr><th>{t('项目')}</th><th>{t('科目')}</th><th>{t('已挂的经费卡')}</th><th className="r">{t('已放')}</th></tr></thead>
           <tbody>{groups.flatMap((g) => [...g.rows.map((r, i) => (
             <tr key={`${g.id}|${r.subject}`} data-fund={g.id}>{i === 0 && <td rowSpan={g.rows.length + 1}>{g.name}</td>}
-              <td>{r.subject}</td><td className="wrap">{r.cards.size ? [...r.cards].join(t('、')) : '—'}</td><td className="r">{money(r.amount)}</td></tr>)),
-            <tr key={`${g.id}|sum`} className="sum"><td colSpan={2}>{t('小计')}</td><td className="r">{money(g.rows.reduce((x, r) => x + r.amount, 0))}</td></tr>])}</tbody>
+              <td className={i > 0 ? 'pl-3' : undefined}>{r.subject}</td><td className="wrap">{r.cards.size ? [...r.cards].join(t('、')) : '—'}</td><td className="r">{money(r.amount)}</td></tr>)),
+            <tr key={`${g.id}|sum`} className="sum"><td className="pl-3" colSpan={2}>{t('小计')}</td><td className="r">{money(g.rows.reduce((x, r) => x + r.amount, 0))}</td></tr>])}</tbody>
           <tfoot><tr><th scope="row">{t('合计')}</th><td /><td /><td className="r">{money(total)}</td></tr></tfoot>
         </TableBox>
       )}

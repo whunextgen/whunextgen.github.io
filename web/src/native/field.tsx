@@ -18,7 +18,7 @@ export type { Field };
 export function Labeled({ label, id, optional, hint, error, children, className }: { label: ReactNode; id?: string; optional?: boolean; hint?: ReactNode; error?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={cn('min-w-0 space-y-2', className)}>
-      <label htmlFor={id} className="block text-sub font-medium">{label}{optional && <span className="font-normal text-muted-foreground">{t('（选填）')}</span>}</label>
+      <label htmlFor={id} className="block text-sub font-medium">{label}{optional && !(typeof label === 'string' && /选填|optional/i.test(label)) && <span className="font-normal text-muted-foreground">{t('（选填）')}</span>}</label>
       {children}
       {hint && <FieldHint>{hint}</FieldHint>}
       {error && <FieldError>{error}</FieldError>}

@@ -170,7 +170,7 @@ export function SchoolImport({ finance }: { finance: boolean }) {
           {ways}
           <Labeled id="imp-1" label={t('上传导出的文件（CSV 或制表符分隔的文本；Excel 文件请先另存为 CSV）')}>
               <input id="imp-1" type="file" className="block w-full text-sub max-md:min-h-11" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) f.arrayBuffer().then((b) => load(decode(b))); e.target.value = ''; }} /></Labeled>
-          <Labeled id="imp-2" label={t('或在 Excel 中选中表头和数据，复制后粘贴至此处')}>
+          <Labeled className="mt-4" id="imp-2" label={t('或在 Excel 中选中表头和数据，复制后粘贴至此处')}>
               <Textarea id="imp-2" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={COLS[kind].map((c) => c.label).join('\t')} /></Labeled>
           <div className="my-3 flex flex-wrap items-center gap-2"><Button size="sm" disabled={!paste.trim()} onClick={() => load(paste)}>{t('读取')}</Button></div>
         </>
@@ -315,7 +315,7 @@ export function Backfill() {
         <Labeled id="imp-5" label={t('上传 CSV 文件（Excel 文件请先另存为 CSV）')}>
               <input id="imp-5" type="file" className="block w-full text-sub max-md:min-h-11" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) f.arrayBuffer().then((b) => readTable(decode(b))); e.target.value = ''; }} /></Labeled>
       </div>
-      <Labeled id="imp-6" label={t('或粘贴表格')}>
+      <Labeled className="mt-4" id="imp-6" label={t('或粘贴表格')}>
               <Textarea id="imp-6" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={BF_COLS.map((c) => c.label).join('\t')} /></Labeled>
       <div className="my-3 flex flex-wrap items-center gap-2"><Button size="sm" disabled={!paste.trim()} onClick={() => readTable(paste)}>{t('读取')}</Button></div>
       {bad.length > 0 && (

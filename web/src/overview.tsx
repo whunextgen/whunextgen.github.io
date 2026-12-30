@@ -17,7 +17,7 @@ export function GroupPages({ group }: { group: NavGroup }) {
   return (
     <section className="mt-8" aria-label={t('本组的页')}>
       <SectionHead note={t('「{label}」一组的全部页面；边栏上没有的也从这里进', { label: group.label })}>{t('本组的页')}</SectionHead>
-      <Group>{pages.map(([to, label]) => <ListRow key={to} title={label} href={`#${to}`} />)}</Group>
+      <div className="flex flex-wrap gap-2">{pages.map(([to, label]) => <Button key={to} href={`#${to}`}>{label}</Button>)}</div>
     </section>
   );
 }
@@ -104,8 +104,8 @@ export function SystemOverview({ me }: { me: Me }) {
     <div>
       <PageHeader title={t('系统纵览')} description={t('人员档案、设置、智能体接入和反馈。')} />
       <Stats className="mb-6" items={[
-        ...(seesPeople ? [{ label: t('待人事确认的档案'), value: <span className={pending ? 'text-warn' : undefined}>{pending}</span>, sub: t('已用飞书登录、还没有档案') }] : []),
-        { label: canReply ? t('待我回复的反馈') : t('我提的反馈，还没有回复'), value: <span className={open.length && canReply ? 'text-warn' : undefined}>{open.length}</span>, sub: t('我提的反馈共 {n} 条', { n: all.filter((r) => r.mine).length }) }]} />
+        ...(seesPeople ? [{ label: t('待人事确认的档案'), value: pending, sub: t('已用飞书登录、还没有档案') }] : []),
+        { label: canReply ? t('待我回复的反馈') : t('我提的反馈，还没有回复'), value: open.length, sub: t('我提的反馈共 {n} 条', { n: all.filter((r) => r.mine).length }) }]} />
       <div className="grid gap-8 lg:grid-cols-2">
         {seesPeople && <Box title={t('人员档案')} href="#/people" go={t('人员档案')}>
           {pending === 0 ? <Empty>{t('没有待人事确认的档案。')}</Empty> : <Card className="text-body">{t('{n} 人已用飞书登录、还没有对应的人员档案，账号尚未启用，须在人员档案页确认在岗或并入已有档案。', { n: pending })}</Card>}
