@@ -15,7 +15,7 @@ import { NextIcon, SortDownIcon, SortUpIcon } from './icons';
 import { useCut } from './more';
 
 type Key = string | number | null | undefined;
-export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; wrap?: boolean; width?: string }   // width：写了列宽（w-28）的表按给的宽排，几张同样的表上下对得齐；没写的列分剩下的宽
+export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; below?: (r: T) => ReactNode; wrap?: boolean; width?: string }   // below：主列里、行链接下面另放的链接（看稿），点它不进这一行   // width：写了列宽（w-28）的表按给的宽排，几张同样的表上下对得齐；没写的列分剩下的宽
 type Order = [string, 'asc' | 'desc'];
 
 // 共用一个比较器：localeCompare 每比一次都要重新准备，行多时明显慢
@@ -73,7 +73,7 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
             {pick && <td data-pick="" className="w-10 py-3 pl-4">{(pick.can?.(id(r)) ?? true) && <Checkbox aria-label={pick.name ? t('选中{0}', { 0: pick.name(id(r)) }) : t('选中这一行')} className="align-middle after:absolute after:-inset-2 after:content-['']" checked={pick.on.has(id(r))} onCheckedChange={(v) => toggle(id(r), v === true)} />}</td>}
             {cols.map((c, i) => { const v = c.cell(r, g?.key); return (
               <td key={c.key} className={cn('px-3 py-3 first:pl-4', c.main ? 'min-w-40 text-body' : 'text-muted-foreground', !c.main && !c.wrap && 'whitespace-nowrap', c.right && 'text-right tabular-nums', c.wide && 'hidden @2xl:table-cell')}>
-                {to && i === cols.findIndex((x) => x.main) ? <a href={to} className="-my-1 block py-1">{marked(g, r, v)}</a> : c.main ? marked(g, r, v) : v}</td>); })}
+                {to && i === cols.findIndex((x) => x.main) ? <><a href={to} className="-my-1 block py-1">{marked(g, r, v)}</a>{c.below?.(r)}</> : c.main ? marked(g, r, v) : v}</td>); })}
             {arrows && <td className="w-8 pr-3 align-middle">{to && <NextIcon aria-hidden className="ml-auto size-4 text-label-3" />}</td>}
           </tr>); };
   return (

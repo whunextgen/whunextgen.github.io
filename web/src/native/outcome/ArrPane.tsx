@@ -18,6 +18,7 @@ import { PoolForm, type PoolCap } from './PoolForm';
 import { ApplyForm, CheckForm, numberAct, poolRuleRows, reviewerAct } from './ArrForm';
 import { type ArrReg, type Issue, type Person, type Prev, ST, STATE, arrDue, at, authorText, isAuthor, issueText, needReviewer, reviewerText, num, opened, poolAt, poolDates, resubText, revName, rule, scoreOf, shortDates, stateOf, stepLine, stepName, stepSub, trackName, where, ym } from './arrText';
 import { BlockedButtons, blocked, type Remind, remindAct, reminded, useReminds } from './Remind';
+import { DraftOpen, useLatest } from './latest';
 import { useEntry } from '../entry';
 import { type Act, ActHost, Button, type Col, DataTable, Empty, Facts, type Field, FieldInput, Group, GroupRow, ListRow, Loading, MenuButton, Note, type PageInfo, PageScope, PaneHead, SectionHead, Segmented, Stats } from '../kit';
 
@@ -152,7 +153,7 @@ function Pool({ data, rs: all, cur, director, act, edit }: { data: Base & { spon
   const part = (key: string, title: string, sts: ArrReg['status'][]) => ({ key, title, rows: rows.filter((r) => sts.includes(r.status)) });
   const groups = [part('p', t('待决定'), ['pending']), part('a', t('已通过'), ['approved']), part('r', t('已退回，待修改'), ['returned']), part('x', t('换会和撤回'), ['moved', 'withdrawn', 'expired'])].filter((g) => g.rows.length).map((g) => ({ ...g, note: t('{0} 篇', { 0: g.rows.length }) }));
   // 要盯的作者名额紧，页首已经写了，不在每一行重复；已经通过的也不再提醒名额紧
-  const watched = caps.map((c) => c.name), hard = (r: ArrReg) => r.issues.some((x) => x.block);
+  const latest = useLatest(), watched = caps.map((c) => c.name), hard = (r: ArrReg) => r.issues.some((x) => x.block);
   const reminds = useReminds(), told = (id: string) => reminds.find((m) => m.reg_id === id);
   const warn = (r: ArrReg) => r.issues.filter((x) => !(x.code === 'none_elig' && r.status !== 'pending') && !(x.code === 'cap_tight' && watched.includes(x.who ?? '')) && !(r.status !== 'pending' && x.code.endsWith('_tight'))).map(issueText).join(t('；'));
   const other = (r: ArrReg) => [{ label: t('换会'), sub: t('转到别的投稿池，或只写建议'), onClick: () => act(arrMoveAct(r.id, r.title)) }, { label: t('退回'), onClick: () => act(backAct(r)) }];
@@ -170,7 +171,7 @@ function Pool({ data, rs: all, cur, director, act, edit }: { data: Base & { spon
     {all.length > 0 && <div className="mb-3 max-w-full overflow-x-auto"><Segmented label={t('按进度筛选')} value={seg} onChange={setSeg} options={segs} /></div>}
     {all.length > 0 && rows.length === 0 ? <Empty>{t('现在没有停在这一步的。')}</Empty> : rows.length === 0 ? <Empty>{t('还没有申请。研究单元的投稿，由负责人在研究单元页「投稿和成果」或这一页申请。')}</Empty>
       : <div className="overflow-x-auto p-px"><div className={lang === 'en' ? 'md:min-w-[78rem]' : 'md:min-w-[60rem]'}>{/* 列多，窄窗口里横着滚，不把最后一列切掉 */}<DataTable label={t('投稿池')} rows={rows} groups={groups} id={(r) => r.id} href={(r) => (r.project_id ? unitHref(r.project_id, 'outcome', `a-${r.id}`) : `#${at(r.id)}`)} initial={ask ? ['score', 'desc'] : ['title', 'asc']} cols={[
-        { key: 'title', label: t('稿件'), main: true, cell: (r) => <>{r.title}<span className="block text-small text-muted-foreground">{[where(r), r.authors[0]?.name, !r.tracked_names ? t('不占名额') : watched.length > 1 && t('占 {0} 的名额', { 0: r.tracked_names })].filter(Boolean).join(' · ')}</span></>, sort: (r) => r.title },
+        { key: 'title', label: t('稿件'), main: true, cell: (r) => <>{r.title}<span className="block text-small text-muted-foreground">{[where(r), r.authors[0]?.name, !r.tracked_names ? t('不占名额') : watched.length > 1 && t('占 {0} 的名额', { 0: r.tracked_names })].filter(Boolean).join(' · ')}</span></>, sort: (r) => r.title, below: (r) => { const s = r.project_id && latest?.get(r.project_id); return s ? <DraftOpen s={s} /> : null; } },
         ...(ask ? [{ key: 'resub', label: t('重投'), cell: (r) => (r.resub ? ym(r.prev_cycle) : r.resub == null ? t('还没填') : t('不是')), sort: (r) => (r.resub ? r.prev_cycle : '') },
         { key: 'score', label: t('上轮主审分'), right: true, cell: scoreOf, sort: (r) => (r.prev_score == null ? null : Number(r.prev_score)) },
         { key: 'mean', label: t('审稿人均分'), right: true, cell: (r) => (r.resub ? num(r.prev_mean) : '—'), sort: (r) => (r.prev_mean == null ? null : Number(r.prev_mean)) }] as Col<ArrReg>[] : []),
