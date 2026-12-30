@@ -469,8 +469,8 @@ export function GuidePage() {
           <p className="rounded-lg bg-fill px-4 py-3 text-sub leading-relaxed break-words">{fill(tv.note)}</p>
           <p className="text-sub text-muted-foreground">{t('详见：')}{tv.more.map((k, i) => <span key={k}>{i ? t('、') : ''}<a className={LINK} href={book(k)} target="_blank" rel="noreferrer">{tn('《{0}》', { 0: MANUALS[k][0] })}</a></span>)}</p>
           <div className="flex flex-wrap gap-2 empty:hidden">
-            {tv.entry && <Button href={`#${tv.entry[0]}`}>{t('打开{0}', { 0: tv.entry[1] })}</Button>}
-            {tv.entries?.map(([to, label]) => <Button key={to} href={`#${to}`}>{t('打开{0}', { 0: label })}</Button>)}
+            {tv.entry && <Button className="h-auto min-h-8 max-w-full py-1 text-left whitespace-normal max-md:min-h-11" href={`#${tv.entry[0]}`}>{t('打开{0}', { 0: tv.entry[1] })}</Button>}
+            {tv.entries?.map(([to, label]) => <Button key={to} className="h-auto min-h-8 max-w-full py-1 text-left whitespace-normal max-md:min-h-11" href={`#${to}`}>{t('打开{0}', { 0: label })}</Button>)}
           </div>
         </div>
       </details>)}</Group>}
