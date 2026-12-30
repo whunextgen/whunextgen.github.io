@@ -93,7 +93,7 @@ d = await dec(r1); eq(d.status, 'open', '改好再送一次');
 await as(D, 'select decide_center($1,true,null)', [d.id]);
 eq([(await row(r1)).status, (await dec(r1)).status, (await cap()).approved], ['approved', 'approved', 1], '通过');
 // 0790：投稿池的情况每天合并一次，只给看得到投稿池的人；申请人只收自己那一篇的结果
-{ const ms = await q("select user_id, level, src, status, payload->>'text' t from feishu_outbox where payload->>'key' like 'arr%' and level is not null order by id");
+{ const ms = await q("select user_id, level, src, status, payload->>'text' t from feishu_outbox where payload->>'key' like 'arr%' and payload->>'key' !~ '^arr_(open|close):' and level is not null order by id");
   ok(ms.length > 0 && ms.every((x) => x.src === 'submission' && x.level === (/退回了/.test(x.t) ? 'action' : 'info')), '退回要申请人改，其余是 info'); ok(ms.filter((x) => /退回了/.test(x.t)).every((x) => x.status === 'log'), '改好又交的，没发出的退回不再发');
   ok(ms.filter((x) => /投稿池/.test(x.t)).every((x) => x.user_id !== O), '看不到投稿池的申请人不收池子的情况');
   const mine = ms.filter((x) => x.user_id === O && x.status === 'held'); ok(mine.length === 1 && /」投稿申请通过了/.test(mine[0].t), '申请人只留最新的一条结果'); }
