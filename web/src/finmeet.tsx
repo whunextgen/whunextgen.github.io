@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { rpc, useViews, type Me, type PeoplePick } from './api';
-import { usePoll } from './poll';
 import { ActionDialog, Badge, Empty, Loading, can, day } from './ui';
 import type { Act } from './pages/Caps';
 import { OpenMeeting } from './live';
@@ -64,7 +63,7 @@ export function FinMeetPage({ me }: { me: Me }) {
     const topics = data.topics.filter((x) => x.session_id === s.id && !x.withdrawn_at);
     return <section className="wb-sec" key={s.id}>
       <h3>{bjAt(s.starts_at, s.held_on)} <Badge tone={ST[s.status][0]}>{ST[s.status][1]}</Badge>
-        {s.event_id && <a className="h3sub" href={`#/live/${s.event_id}`}>{t('会议现场')}</a>}
+        {s.event_id && <a className="h3sub" href={`#/meeting/${s.id}`}>{t('会议现场')}</a>}
         {s.meet_url && <a className="h3sub" href={s.meet_url} target="_blank" rel="noreferrer">{t('视频会议')}</a>}</h3>
       {main && <div className="actions" style={{ justifyContent: 'flex-start' }}>
         {s.can_submit && <button className="sm" onClick={() => setAct(submitAct(s))}>{t('提交事项')}</button>}
@@ -98,18 +97,4 @@ export function FinMeetPage({ me }: { me: Me }) {
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );
-}
-
-// 会议现场页上的财务人事会议：四部分议程；秘书岗和中心负责人在这里记交办事项
-export function FinMeetLive({ eventId }: { eventId: string }) {
-  const { data, reload } = useViews<{ ss: FinSession[]; people: PeoplePick[] }>({ ss: ['finmeet', { event_id: eventId }], people: ['people_pick'] }, eventId);
-  const [act, setAct] = useState<Act | null>(null);
-  usePoll(() => reload(['ss']), 30000);   // 页面在后台不刷新，回到页面立即刷新（12-14）
-  const s = data?.ss[0];
-  if (!s || !s.agenda_parts) return null;
-  return <section className="ir-t ir-full">
-    <div className="ir-mono"><span>{t('议程')}</span>{s.can_record && <button className="sm" onClick={() => setAct(assignAct(s, data.people))}>{t('记交办事项')}</button>}</div>
-    <FinAgenda p={s.agenda_parts} />
-    {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.submitLabel} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-  </section>;
 }

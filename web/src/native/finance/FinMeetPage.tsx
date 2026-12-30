@@ -62,7 +62,7 @@ function Meeting({ s, main, mine, withdraw, onAssign, err }: { s: FinSession; ma
   return <>
     <ObjTitle title={bjAt(s.starts_at, s.held_on)} back={{ label: t('财务人事会议'), href: HOME }}
       sub={[ST[s.status][1], main && s.status === 'scheduled' && (s.can_submit ? t('会前提交 {0}（北京时间）截止。', { 0: bjAt(s.submit_until) }) : t('会前提交已截止，事项请在会上提出。'))].filter(Boolean).join(' · ')}
-      actions={<>{s.event_id && <Btn href={`#/live/${s.event_id}`}>{t('会议现场')}</Btn>}{s.meet_url && <a href={s.meet_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-full bg-[var(--zz-fill)] px-3.5 text-sub font-medium">{t('视频会议')}</a>}
+      actions={<>{s.event_id && <Btn href={`#/meeting/${s.id}`}>{t('会议现场')}</Btn>}{s.meet_url && <a href={s.meet_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-full bg-[var(--zz-fill)] px-3.5 text-sub font-medium">{t('视频会议')}</a>}
         {s.can_record && <Btn onClick={onAssign}>{t('记交办事项')}</Btn>}{main && s.can_run && s.status === 'scheduled' && <Legacy><OpenMeeting kind="finance" label={t('开会')} /></Legacy>}</>} />
     {err && <p role="alert" className="mb-3 rounded-xl bg-[var(--zz-fill)] px-3.5 py-3 text-sub">{err}</p>}
     {mine.length > 0 && <><SectionHead>{t('本人提交')}</SectionHead><Group>{mine.map((x) => <GroupRow key={x.id} className="gap-3"><span className="min-w-0 flex-1">{x.title}</span><Btn onClick={() => withdraw(x.id)}>{t('撤回')}</Btn></GroupRow>)}</Group></>}

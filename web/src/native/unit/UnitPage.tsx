@@ -4,12 +4,14 @@
 // 手机先是目录（上面放本期阶段稿），点一行进入一页，左上返回。看内容都不弹层，只有填写和确认才弹，一次一个。
 // 数据、权限、接口调用与改版前相同。旧地址照旧能打开：now、history、biweekly → 稿子，outcome、badges → 投稿和成果，roster → 成员。
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type MutableRefObject } from 'react';
+import { ExternalLink } from 'lucide-react';
 import { useViews, rpc, type ApiGrant, type BiweeklyReport, type Achievement, type Me, type Milestone, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResearchUnit, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
 import { day, num, today } from '../../ui';
 import { UNIT_STATUS, unitHref, type UnitTab } from '../../unitBasics';
-import { periodOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
+import { periodOf, toldOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
 import { SnapshotDialog } from '../../aldine';
+import { aldineProjectPath } from '../../aldine-core';
 import type { UnitProgress } from '../../unitProgress';
 import type { UnitShare } from '../../token';
 import { researchHref, topicHref } from '../../nav';
@@ -17,6 +19,7 @@ import { go as navTo } from '../../bridge';
 import { LOCALE, t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { Button } from '@/components/ui/button';
 import { Legacy } from '@/components/legacy';
 import { Empty, Loading } from '../kit';
 import { onPost } from '../../lens';
@@ -27,7 +30,7 @@ import { CurrentDraft, DraftPane, type DraftData, type ReviewNote } from './Draf
 import { OutcomePane } from './OutcomePane';
 import { ResourcePane, type ComputeGrant } from './ResourcePane';
 import { MembersPane } from './MembersPane';
-import { BasicsPane, type Act } from './parts';
+import { BasicsPane, bindAct, type Act } from './parts';
 
 type Pane = 'history' | 'outcome' | 'resource' | 'roster' | 'basics';
 // 地址里的一项落到目录的哪一项；now（不带一项的地址）在电脑上是稿子，在手机上停在目录
@@ -63,10 +66,19 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const at: Pane = FROM[tab] === 'resource' && !seesRes ? 'history' : FROM[tab] ?? 'history', atDir = mobile && tab === 'now';
   // 标题、返回：电脑上标题一直是单元名；手机进入一项后写那一项的名字，左上返回上一层
   const inner = mobile && !atDir ? page : null;
+  // 改名（0654）：负责人、所挂课题的负责人、中心负责人都能改；按钮在页头标题旁，后面是「打开 Aldine」（没绑定的，能管单元的人在这里绑定）
+  const canRename = !!r && live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director'), renaming = useRef<Act | undefined>(undefined);
+  const small = 'rounded-full max-md:h-11 max-md:px-4';
   const status = !r ? undefined : inner ? r.name : <>{r.parent_id && <><a className="hover:underline" href={topicHref(r.parent_id)}>{r.parent_name}</a>{' · '}</>}{r.owner_name ?? '—'} · {r.unit_status ? UNIT_STATUS[r.unit_status] : ''}</>;
   const back = !r ? undefined : !mobile || atDir ? { label: t('研究目录'), href: researchHref('dir') } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
-  useToolbar({ status, title: inner?.title ?? r?.name, back, primary: canSubmit && !cur && (atDir || at === 'history') ? <Primary onClick={() => setSnapFor({})}>{t('交阶段稿')}</Primary> : undefined },
-    [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
+  useToolbar({ status, title: inner?.title ?? r?.name, back,
+    beside: r && !inner ? <div className="flex shrink-0 items-center gap-2 max-md:flex-col max-md:items-end">
+      {canRename && <Button type="button" variant="secondary" size="sm" className={small} onClick={() => renaming.current && setAct(renaming.current)}>{t('修改名称')}</Button>}
+      {r.aldine_main ? <Button asChild variant="secondary" size="sm" className={small}><a href={aldineProjectPath(r.aldine_main)} target="_blank" rel="noreferrer">{t('打开 Aldine')}<ExternalLink aria-hidden /></a></Button>
+        : r.can_manage_unit && r.unit_status !== 'ended' ? <Button type="button" variant="secondary" size="sm" className={small} onClick={() => setAct(bindAct(r))}>{t('绑定 Aldine')}</Button>
+          : <span className="text-small whitespace-nowrap text-muted-foreground">{t('未绑定 Aldine')}</span>}</div> : undefined,
+    primary: canSubmit && !cur && (atDir || at === 'history') ? <Primary onClick={() => setSnapFor({})}>{t('交阶段稿')}</Primary> : undefined },
+    [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
 
   if (!data) return <Loading error={error} />;
   if (!r) return <div className="py-6"><Empty>{t('研究单元不存在或无权查看。')}<a className="ml-2 text-brand hover:underline" href="#/research">{t('返回研究目录')}</a></Empty></div>;
@@ -79,10 +91,11 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
     { key: 'outcome', label: t('投稿和成果'), sub: articlesText(papers), href: href('outcome') },
     ...(seesRes ? [{ key: 'resource', label: t('资源'), sub: t('{0} 名义币', { 0: num(data.ubal[0]?.balance ?? 0).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }), href: href('resource') }] : []),
     { key: 'roster', label: t('成员'), sub: t('{n} 人', { n: members.length }), href: href('roster') },
-    { key: 'basics', label: t('基本信息'), sub: !r.aldine_main ? t('未绑定 Aldine') : r.target_venue ? t('目标 {0}', { 0: r.target_venue }) : r.code, href: href('basics') },
+    { key: 'basics', label: t('基本信息'), sub: r.target_venue ? t('目标 {0}', { 0: r.target_venue }) : r.code, href: href('basics') },
   ];
 
-  const canEditCur = !!cur?.can_edit && !data.pitches.some((x) => x.snapshot_id === cur.id && x.status === 'closed');
+  // 报告过的也能改（0787）；只有正在开的会上用着的不能换，与数据库同一条件
+  const canEditCur = !!cur?.can_edit && !cur.in_meeting;
   const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
   const draft: DraftData = { r, me, live, onRoster, snaps, cur, canEditCur, pitches: data.pitches, prog, onSnap: (s) => setSnapFor({ s }), reload };
   const roster = (): [string, string][] => {
@@ -90,9 +103,9 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
   };
   const uploaded = (s?: Snapshot) => !!s && data.spdf.some((x) => x.snapshot_id === s.id && x.source === 'upload' && x.ready);
-  // 改名（0654）：负责人、所挂课题的负责人、中心负责人都能改；名字按命名规矩查，填写时就提示
-  const canRename = live && (r.mine || r.owner_id === me.id || r.parent_owner_id === me.id || me.role === 'director'), thesis = data.th.some((x) => x.id === r.id);
-  const rename: Act | undefined = canRename ? { title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
+  // 名字按命名规矩查，填写时就提示
+  const thesis = data.th.some((x) => x.id === r.id);
+  renaming.current = canRename ? { title: t('修改名称：{name}', { name: r.name }), submitLabel: t('保存'),
     hint: t('只改名称，编号 {code}、负责人和{0}不变。{1}', { code: r.code, 0: t('所挂课题'), 1: t('名字写研究的问题或贡献，不写体裁、人名，不中英混写；毕业论文研究单元用论文题目。改名记入动态，并通知负责人和所挂课题的负责人。') }),
     fields: [{ name: 'name', label: t('名称'), value: r.name }], run: (v) => rpc('rename_project', { id: r.id, name: v.name }),
     extra: (v) => <UnitNameHint name={v.name ?? ''} thesis={thesis} /> } : undefined;
@@ -102,12 +115,12 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
     <PageScope value={setPage}>
       <SplitView items={items} value={atDir ? null : at} label={t('研究单元的目录')} top={<>{banner}<div className="[&>section>div:first-child]:mt-0"><CurrentDraft {...draft} /></div></>}>
         {at === 'history' && <DraftPane d={draft} base={href('history')} item={item} reps={reps} queries={data.queries} notes={data.notes} act={setAct} />}
-        {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} base={href('outcome')} item={item} setAct={setAct} listBack={{ label: t('投稿和成果'), href: href('outcome') }} />}
+        {at === 'outcome' && <OutcomePane me={me} unit={r} snaps={data.snaps} arr={live && (lead || onPost(me))} base={href('outcome')} item={item} setAct={setAct} />}
         {at === 'resource' && <UnitResource me={me} unit={r} live={live} base={href('resource')} item={item} spends={lead || onPost(me)} setAct={setAct} onChange={reload} reloadRef={resReload} />}
         {at === 'roster' && <MembersPane r={r} me={me} all={data.members} shares={data.shares} />}
-        {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} rename={rename} banner={banner} />}
+        {at === 'basics' && <BasicsPane unit={r} me={me} onChange={reload} setAct={setAct} banner={banner} />}
       </SplitView>
-      {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
+      {snapFor && <Legacy><SnapshotDialog unit={r} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={snaps} roster={roster()} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
     </PageScope>
   );

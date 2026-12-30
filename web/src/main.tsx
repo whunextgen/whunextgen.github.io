@@ -110,6 +110,9 @@ export function movedRoute(route: string): string | null {
   if (seg === 'select' || clean === '/research/select' || clean === '/research/recruiting') return '/research';
   if (seg === 'biweekly') return '/unit/mine/history';
   if (seg === 'milestones') return `/outcome${query ? `?${query}` : ''}`;
+  // 一个研究单元就是一篇论文：成果下的一篇稿件转到研究单元页的「投稿和成果」（各层编号照旧）
+  const om = path.match(/^\/outcome\/([0-9a-f-]{36})(?:\/([a-z0-9-]+))?\/?$/);
+  if (om) return `/unit/${om[1]}/outcome${om[2] ? `/${om[2]}` : ''}`;
   if (seg === 'apply' && arg) return arg === 'unit' ? '/research/apply' : `/research/apply/${arg}`;
   if (seg === 's-topic' || seg === 's-spend') return `/s-finance${query ? `?${query}` : ''}`;
   if (seg === 'center') return '/s-finance';
@@ -138,11 +141,11 @@ export function routeInfo(route: string, s: ShellState) {
   // 研究单元主页（/unit/<编号>/<标签>）；旧的 #/project/<研究单元> 经课题页换成这个地址。
   // 编号写 mine 的（旧 #/biweekly 换来，通知卡片也用）由页面换成本人的研究单元：一个的直接进，多个的到研究目录「我参与的」
   const unitR = route.match(/^\/unit\/([0-9a-f-]{36}|mine)(?:\/([a-z]+)(?:\/[a-z0-9-]+)?)?$/);
-  const snapId = route.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
+  const snapId = path.match(/^\/snapshot\/([0-9a-f-]{36})$/)?.[1];
   const queryId = route.match(/^\/query\/([0-9a-f-]{36})$/)?.[1];
   const asmId = route.match(/^\/assessment\/([0-9a-f-]{36})$/)?.[1];
   const semCode = route.match(/^\/seminar\/(cog|med|fin|hum)$/)?.[1];
-  const liveId = route.match(/^\/live\/([0-9a-f-]{36})$/)?.[1];
+  const liveId = path.match(/^\/live\/([0-9a-f-]{36})$/)?.[1];
   const rehearseId = route.match(/^\/rehearse\/([0-9a-f-]{36})$/)?.[1];   // 主持人彩排，编号是排期的
   const meetId = path.match(/^\/meeting\/([0-9a-f-]{36})$/)?.[1];   // 一场会，编号是排期的
   // 年度预算：/budget-year/<年度>/<步>?<参数>，年度和步都可省
@@ -190,10 +193,10 @@ export function LegacyPage({ route, shell }: { route: string; shell: ShellState 
   const { me, inTopic } = shell;
   // 旧地址的换算在外壳里（useMoved），到这里的都是现行地址
   const { canUse, current, home, reqId, resId, cardId, fundId, topicR, unitR, snapId, queryId, asmId, semCode, liveId, rehearseId, byR, motionId, arg, itemR, pplR, pettyId, taskId } = routeInfo(route, shell);
-  const page: ReactNode = liveId ? <LivePage id={liveId} me={me} />
+  const page: ReactNode = liveId ? <LivePage id={liveId} me={me} set={route.endsWith('?set=1')} />
     : rehearseId ? <RehearsalPage id={rehearseId} />
     : motionId ? <MotionPage id={motionId} me={me} />
-    : snapId ? <SnapshotPage id={snapId} />
+    : snapId ? <SnapshotPage id={snapId} pitch={new URLSearchParams(route.split('?')[1] ?? '').get('p') ?? undefined} />
     : queryId ? <QueryPage id={queryId} />
     : asmId ? <AssessmentPage id={asmId} />
     : semCode ? <SeminarPage code={semCode} />

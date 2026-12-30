@@ -218,6 +218,11 @@ export const uploadSnapshotPdf = (project: string, file: File): Promise<string> 
   send(`/api/snapshot-upload?${new URLSearchParams({ project, name: file.name })}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file })
     .finally(() => invalidate(null)).then((b) => (b.result as { id: string }).id);
 
+// 研究单元申请的附件（0787）：先传，拿到编号随申请一起交
+export interface UnitFile { id: string; name: string; kind: string; size: number }
+export const uploadUnitFile = (file: File): Promise<UnitFile> =>
+  send(`/api/unit-file?${new URLSearchParams({ name: file.name })}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).then((b) => b.result as UnitFile);
+
 // 接口目录：全部视图和操作的名称、列和参数，只有结构，不含数据
 export interface ApiMeta { tools: { name: string; description: string; params: { name: string; required: boolean }[] }[]; views: { view: string; columns: string[] }[]; actions: { action: string; params: string[] }[] }
 export const apiMeta = (): Promise<ApiMeta> => send('/api/meta');
@@ -301,7 +306,7 @@ export interface UnitApply { id: string; code: string; name: string; parent_id: 
   apply_note: string | null; meeting_on: string | null; minutes_on: string | null; applied_at: string; return_note: string | null; checked_by_name: string | null; checked_at: string | null;
   proposed: boolean; veto_until: string | null; member_names: string | null; member_ids: string | null; mine: boolean;
   parent_ok_at: string | null; parent_ok_by_name: string | null; parent_owner_name: string | null; can_ok: boolean;
-  thesis: boolean; name_problems: string[]; returns: { at: string | null; by: string | null; note: string | null }[] }   // returns：以前各次退回，现在这一次在 return_note（0778）
+  thesis: boolean; name_problems: string[]; returns: { at: string | null; by: string | null; note: string | null }[]; files: UnitFile[] }   // returns：以前各次退回，现在这一次在 return_note（0778）；files：附件（0787）
 // 历次双周表（只读；双周表已取消，0783）
 export type BwStage = 'idea' | 'abstract' | 'first_figure' | 'results_table' | 'full_draft' | 'submitted';
 export interface BiweeklyReport { id: string; project_id: string; unit_code: string; unit_name: string; topic_id: string | null; topic_code: string | null; topic_name: string | null; leader_name: string | null;
@@ -362,7 +367,8 @@ export interface Sheet { id: string; month: string; pay_type_id: string; card_id
 export interface YearActual { card_id: string; year: number; actual: string }
 export interface SettleCheck { card_id: string; open_requests: number; open_changes: number; open_staff: number }
 /** 在用的卡缺哪些结清条件、有没有等中心负责人确认的结清（0756）；持经费卡管理或结清权限的人读得到 */
-export interface CardSettleState { card_id: string; missing: string[]; decision_id: string | null; submitted_at: string | null; submitted_by_name: string | null; returned_note: string | null }
+export interface CardSettleState { card_id: string; missing: string[]; decision_id: string | null; submitted_at: string | null; submitted_by_name: string | null; returned_note: string | null;
+  nowhere: string | null; auto: 'sent' | 'before' | 'auto' | null; by_system: boolean }
 export interface SettleLine { id: string; card_id: string; settled_on: string; subject_id: string; budget: string; actual: string; balance: string }
 export interface User { id: string; name: string; role: Role; active: boolean; kind?: Kind | null; device_state?: DeviceState }
 export interface Template { id: string; code: string; name: string; locked: boolean; cards: number }

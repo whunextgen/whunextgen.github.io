@@ -1,5 +1,5 @@
 // 投稿和成果（12-23 第二次审）：先是稿件的表，点一行进入那一篇；成果等级、ARR 担保都在那篇里面，看内容不弹层，只有填写和确认才弹。
-// 研究单元页和成果页共用：base 是这个研究单元的稿件地址，每一层的地址接在后面——
+// 只在研究单元页里；成果页点一行也到这里。base 是这个研究单元的稿件地址，每一层的地址接在后面——
 //   （空）稿件表　<编号> 一篇稿件　s-<编号> 一轮投稿　r-<编号> 一份评审　m-<编号> 一个里程碑　c-<编号> 一份担保　l-<1–4> 一级成果
 // 数据、权限、表单和接口调用与原来相同（milestones.tsx、review.tsx、arr.tsx、token.tsx）。
 import type { ReactNode } from 'react';
@@ -51,10 +51,10 @@ type Views = {
   subs: Submission[]; reviews: SubmissionReview[]; points: ReviewPoint[]; threads: ReviewThread[]; claims: ArrClaim[]; outs: Outcome[]; pools: UnitPool[];
 };
 interface Page { title: string; sub?: ReactNode; actions?: ReactNode; back: Back; body: ReactNode }
-// listBack：从一篇稿件返回到哪里（成果页回到总表，研究单元页回到稿件表）
-export function OutcomePane({ me, unit, snaps, arr, base, item, setAct, listBack }: {
-  me: Me; unit: Project; snaps: Snap[]; arr: boolean; base: string; item?: string; setAct: (a: Act) => void; listBack: Back;
+export function OutcomePane({ me, unit, snaps, arr, base, item, setAct }: {
+  me: Me; unit: Project; snaps: Snap[]; arr: boolean; base: string; item?: string; setAct: (a: Act) => void;
 }) {
+  const listBack: Back = { label: t('投稿和成果'), href: base };
   const f = { project_id: unit.id };
   const { data, error, reload } = useViews<Views>({
     ms: ['milestone', f], achs: ['achievement', f], reps: ['parallel_report', { unit_id: unit.id }], posts: ['paper_post'], promos: ['promotion_of_achievement'], members: ['project_member', f],

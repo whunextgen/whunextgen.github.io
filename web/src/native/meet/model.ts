@@ -4,7 +4,7 @@ import { bjDate } from '../../bjdate';
 export type Kind = 'seminar' | 'lecture' | 'finance' | 'dmeet' | 'interview';
 export type State = 'next' | 'live' | 'past' | 'cancelled';
 export interface Speaker { id: string; name: string; avatar?: string | null; spoke?: boolean }
-export interface Report { pitch_id: string; snapshot_id: string; unit_code: string; title: string; reporter: string; talk: number; status: 'pending' | 'accepted' | 'declined' | 'closed'; speakers: Speaker[] | null; discuss: number | null }
+export interface Report { pitch_id: string; snapshot_id: string; version_at?: string; unit_code: string; title: string; reporter: string; talk: number; status: 'pending' | 'accepted' | 'declined' | 'closed'; speakers: Speaker[] | null; discuss: number | null }
 export interface MeetRow { id: string; kind: Kind; title: string; starts_at: string; minutes: number | null; state: State; host: string | null; reports: number | null; signed: number | null;
   minutes_ready: boolean; recording: string | null; href: string | null; can_run: boolean }
 export interface MeetNote { pitch_id: string; body: string; speaker: string | null }
@@ -43,7 +43,7 @@ export const slidesOf = (reports: Pick<Report, 'pitch_id'>[]) => ['signin', ...r
 // 发版时正开着的会，位置可能还停在旧幻灯的页上
 export function normPos(p: Pos): Pos {
   const [k, id] = p.key.split(':');
-  if (k === 'signin' || k === 'pages' || k === 'queries') return p;
+  if (k === 'signin' || k === 'pages' || k === 'queries' || k === 'fin') return p;   // fin：财务人事会的页（finSlides.ts）
   return { ...p, key: !id ? 'signin' : k === 'title' || k === 'prior' ? `pages:${id}` : `queries:${id}` };
 }
 // 讨论页到第 n 个人；没有人的只占一页

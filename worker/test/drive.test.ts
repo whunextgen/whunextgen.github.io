@@ -1,6 +1,6 @@
 // 飞书云空间（0267）：文件名、分片、上传表单、缓存键、Range、下载链接签名、经本站取文件（缓存与分段）、分片上传流程。飞书接口全部用假的
 import { driveFileName, safeName, periodKey, periodFolderName, planChunks, uploadAllForm, uploadPartForm, driveCacheKey, parseRange, fileSign, fileVerify, fileRef, parseFileRef,
-  serveDriveFile, driveUpload, tinyPdf, ByteLru, fileMemory, streamBytes, shareMemberBody, shareFolderToGroup, shortId, driveSaveFail, driveReadFail, DriveError, RATE_LIMITED, exportPermDenied, UPLOAD_ALL_MAX } from '../src/index.ts';
+  serveDriveFile, driveUpload, tinyPdf, ByteLru, fileMemory, streamBytes, shareMemberBody, shareFolderToGroup, shortId, fileRoutes, unitFileKind, driveSaveFail, driveReadFail, DriveError, RATE_LIMITED, exportPermDenied, UPLOAD_ALL_MAX } from '../src/index.ts';
 let bad = 0, n = 0; const ok = (c: unknown, name: string, extra = '') => { n++; if (!c) { bad++; console.log('FAIL', name, extra); } };
 const eq = (a: unknown, b: unknown, name: string) => ok(JSON.stringify(a) === JSON.stringify(b), name, JSON.stringify(a));
 
@@ -123,5 +123,23 @@ ok((await shareFolderToGroup({} as any, auth, 'DemoFolderTok')).includes('没有
 // 自检里只给短编号
 const sid = await shortId('DemoFolderTok');
 ok(/^#[0-9a-f]{6}$/.test(sid) && !sid.includes('Demo'), '短编号看不出 token');
+
+// 研究单元申请的附件（0787）：只收 PDF、PNG、JPG，按文件头核对；放在单独的文件夹；看的人由数据库把关
+eq([unitFileKind('方案.PDF'), unitFileKind('图.png'), unitFileKind('图.JPEG'), unitFileKind('稿.docx'), unitFileKind('x.pdf.exe')], ['pdf', 'png', 'jpg', null, null], '附件的类型');
+eq(parseFileRef('DemoFileTok01.png'), { token: 'DemoFileTok01', kind: 'png' }, '图片的下载链接');
+const did: string[] = [];
+const ufDeps = (o: { can?: boolean; row?: unknown } = {}): any => ({ secret: 's', serve: async () => new Response(''),
+  run: async (_u: string, sql: string, p: unknown[]) => { if (sql.includes('unit_file_can')) return [{ ok: o.can ?? true }]; if (sql.includes('unit_file_save')) { did.push(`save ${p.join(' ')}`); return [{ id: 'uf-1' }]; } return o.row ? [o.row] : []; },
+  drive: { put: async (key: string, folder: string, name: string, _b: Uint8Array, type: string) => { did.push(`put ${key} ${folder} ${name} ${type}`); return 'DemoUnitTok1'; }, retire: async () => {}, share: async (x: string) => { did.push(`share ${x}`); }, later: async (p: Promise<unknown>) => { await p; } } });
+const uf = async (path: string, body: Uint8Array | null, d = ufDeps(), page = true) => { const u = new URL('https://demo.example' + path); const r = await fileRoutes(new Request(u, body ? { method: 'POST', body: body as unknown as BodyInit } : {}), u, d, 'u1', {}, page); return { status: r!.status, body: await r!.json() as any }; };
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+eq(await uf(`/api/unit-file?name=${encodeURIComponent('论文图/一.png')}`, png), { status: 200, body: { result: { id: 'uf-1', name: '论文图/一.png', kind: 'png', size: 8 } } }, '传一张图');
+eq(did, ['put drive_unit_apply 正则研究单元申请附件 论文图 一.png image/png', 'save DemoUnitTok1 论文图/一.png png 8', 'share DemoUnitTok1'], '单独的文件夹、记下、关掉链接分享');
+did.length = 0;
+eq([(await uf('/api/unit-file?name=a.docx', png)).status, (await uf('/api/unit-file?name=a.pdf', png)).status, (await uf('/api/unit-file?name=a.png', png, ufDeps({ can: false }))).status, (await uf('/api/unit-file?name=a.png', png, ufDeps(), false)).status], [400, 400, 429, 403], '类型不对、内容不对、传太多、不是本站页面');
+eq(did, [], '不收的不碰飞书');
+const FID = '11111111-1111-4111-8111-111111111111';
+eq((await uf(`/api/unit-file/${FID}`, null)).body, { result: null }, '看不到申请的拿不到链接');
+ok((await uf(`/api/unit-file/${FID}`, null, ufDeps({ row: { file_token: 'DemoUnitTok1', name: 'x.png', kind: 'png' } }))).body.result.url.startsWith('/api/file?t='), '看得到的拿到短时链接');
 
 console.log(bad ? `${bad} failed` : `drive: all passed (${n})`); process.exit(bad ? 1 : 0);

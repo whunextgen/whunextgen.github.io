@@ -143,6 +143,7 @@ export function FieldInput({ f, value, set }: { f: Field; value: string; set: (v
       </UiField>
     );
   }
+  if (f.render) return <>{f.render(value, set)}</>;
   if (f.type === 'multi') return <MultiPick f={f} value={value} set={set} />;
   if (f.type === 'radio') {
     return (
