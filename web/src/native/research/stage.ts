@@ -1,51 +1,45 @@
-// 一个研究单元的投稿走到哪了：目录的「投稿和成果」一列、我的研究单元那一行、研究总览和总览上的数，用的都是这一份，所以数和列表对得上。
-import type { Achievement, Milestone, ResearchUnit, Submission } from '../../api';
+// 一个研究单元的投稿走到哪了：数据库算一次（api.research_unit 的 stage 几列，0802），这里只管写成字和筛选。
+// 目录、「研究」、研究单元页、首页、研究总览和总览上的数用的都是这一份，所以数和列表对得上。
+import type { Achievement, ResearchUnit, Submission, UnitRound } from '../../api';
 import { day } from '../../base';
 import { t } from '../../i18n';
-import { articlesOf, type Article } from '../outcome/articles';
-import { stateOf, type ArrReg } from '../outcome/arrText';
+import type { Tone } from '../kit';
 
-export interface Stage {
-  text: string;            // 一句：在办的申请走到哪，没有的写最近一篇稿子的状态；都没有的是空
-  sub: boolean;            // 在投：有稿子在审，或在这一轮的投稿池里已经通过
-  venues: string[];        // 在投的是哪几个会
-  accepted: boolean;       // 有录用或发表的（撤销的不算）
-  years: number[];         // 哪几年录用的
-}
-const NONE: Stage = { text: '', sub: false, venues: [], accepted: false, years: [] };
-const short = (a: Article) => (a.done ? t('录用 · {0}', { 0: a.venue }) : `${a.state} · ${a.venue}`);
-// ARR 以前的几轮登记成「ACL ARR」，数的时候算一个会
-const venueOf = (v: string) => (/\barr\b/i.test(v) ? 'ARR' : v);
-const year = (a: Achievement) => Number(day(a.accept_on ?? a.publish_on ?? '').slice(0, 4)) || a.year || 0;
+type S = Pick<ResearchUnit, 'stage' | 'stage_name' | 'stage_who' | 'stage_venue' | 'stage_note'>;
+/** 一句：ICML 2027 · 要补齐；没有在投的写「写稿」，上一轮没成的带上是哪个会 */
+export const stageText = (u: S) => [u.stage_venue, t(u.stage_name), u.stage_note].filter(Boolean).join(' · ');
+export const roundText = (r: UnitRound) => `${r.venue} · ${t(r.name)}`;
+/** 要申请人办的是红点，等中心、等会议的是时钟，录用打勾，写稿和已结束是一道杠 */
+export const stageTone = (u: S): Tone => (u.stage_who === 'applicant' ? 'wait' : u.stage_who ? 'doing' : u.stage === 'accepted' ? 'done' : u.stage === 'applying' ? 'doing' : 'off');
 
-export function stagesOf(x: { subs: Submission[]; achs: Achievement[]; ms: Milestone[]; regs: ArrReg[] }): (unit: string) => Stage {
-  const by = new Map<string, Article[]>(), regs = new Map<string, ArrReg[]>();
-  for (const a of articlesOf(x.subs, x.achs, x.ms).articles) if (a.rel === 'self') by.set(a.unit, [...(by.get(a.unit) ?? []), a]);
-  for (const r of x.regs) if (r.project_id && r.live && ['pending', 'approved', 'returned'].includes(r.status)) regs.set(r.project_id, [...(regs.get(r.project_id) ?? []), r]);
-  return (unit) => {
-    const xs = [...(by.get(unit) ?? [])].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')), rs = (regs.get(unit) ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at));
-    if (!xs.length && !rs.length) return NONE;
-    const open = xs.filter((a) => a.open), going = rs.filter((r) => r.status === 'approved'), done = xs.flatMap((a) => a.achs).filter((a) => a.status !== 'withdrawn');
-    return { text: rs[0] ? `${rs[0].pool_title} · ${stateOf(rs[0])}` : short(xs[0]), sub: open.length + going.length > 0,
-      venues: [...new Set([...going.map((r) => r.venue), ...open.map((a) => a.subs[a.subs.length - 1].venue)].map(venueOf))], accepted: done.length > 0, years: [...new Set(done.map(year).filter(Boolean))] };
-  };
+/** 哪几年录用的（撤销的、前作的不算） */
+export function yearsOf(x: { subs: Submission[]; achs: Achievement[] }): (unit: string) => number[] {
+  const prior = new Set(x.subs.filter((s) => s.relation === 'prior').map((s) => s.id)), by = new Map<string, Set<number>>();
+  for (const a of x.achs) { const y = Number(day(a.accept_on ?? a.publish_on ?? '').slice(0, 4)) || a.year || 0;
+    if (a.status !== 'withdrawn' && y && !(a.submission_id && prior.has(a.submission_id))) by.set(a.project_id, (by.get(a.project_id) ?? new Set()).add(y)); }
+  return (unit) => [...(by.get(unit) ?? [])];
 }
 
-// 目录的筛选：前四个常驻，后几个只从总览点进来时出现
-export type DirFilter = 'active' | 'missing' | 'sub' | 'accepted' | 'in' | 'unbound' | 'year';
-export const DIR_FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['missing', t('本期未交')], ['sub', t('在投')], ['accepted', t('已录用')], ['in', t('本期已交')], ['unbound', t('没有绑定 Aldine')], ['year', t('今年录用')]];
-export const dirFilter = (v: string): DirFilter => (DIR_FILTERS.some(([k]) => k === v) ? v as DirFilter : 'active');
-export function dirMatch(f: DirFilter, u: ResearchUnit, s: Stage, thisYear: number): boolean {
+// 目录的筛选：前六个常驻，后几个只从总览点进来时出现。「本期未交」是旁边的勾选，地址里照旧认 missing
+export type DirFilter = 'all' | 'todo' | 'wait' | 'review' | 'accepted' | 'writing' | 'in' | 'unbound' | 'year';
+export const DIR_FILTERS: [DirFilter, string][] = [['all', t('全部')], ['todo', t('要办')], ['wait', t('等中心')], ['review', t('在审')], ['accepted', t('录用')], ['writing', t('写稿')], ['in', t('本期已交')], ['unbound', t('没有绑定 Aldine')], ['year', t('今年录用')]];
+const OLD: Record<string, DirFilter> = { active: 'all', sub: 'review', missing: 'all' };
+export const dirFilter = (v: string): DirFilter => OLD[v] ?? (DIR_FILTERS.some(([k]) => k === v) ? v as DirFilter : 'all');
+export const noDraft = (u: ResearchUnit) => u.unit_status === 'active' && !u.snapshot_in;
+/** 录用的不分结束没结束；别的只看进行中的 */
+export function dirMatch(f: DirFilter, u: ResearchUnit, years: number[], thisYear: number): boolean {
   const live = u.unit_status === 'active';
   switch (f) {
-    case 'missing': return live && !u.snapshot_in;
+    case 'todo': return live && u.stage_who === 'applicant';
+    case 'wait': return live && u.stage_who === 'centre';
+    case 'review': return live && u.stage === 'review';
+    case 'writing': return live && u.stage === 'writing';
+    case 'accepted': return u.stage === 'accepted';
     case 'in': return live && !!u.snapshot_in;
     case 'unbound': return live && !u.aldine_main;
-    case 'sub': return s.sub;
-    case 'accepted': return s.accepted;
-    case 'year': return s.years.includes(thisYear);
+    case 'year': return years.includes(thisYear);
     default: return live;
   }
 }
 /** 每个筛选有几个；总览上的数从这里取 */
-export const dirCount = (f: DirFilter, units: ResearchUnit[], stage: (id: string) => Stage, thisYear: number) => units.filter((u) => dirMatch(f, u, stage(u.id), thisYear)).length;
+export const dirCount = (f: DirFilter, units: ResearchUnit[], years: (id: string) => number[], thisYear: number) => units.filter((u) => dirMatch(f, u, years(u.id), thisYear)).length;

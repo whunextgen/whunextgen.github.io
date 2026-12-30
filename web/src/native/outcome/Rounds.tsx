@@ -2,26 +2,22 @@
 // 一行一步：题目和作者 → 中心决定 → 填互审人（ARR 是中心定担保人）→ 填编号 → 投前检查。要补齐的，第一步直接铺开填，页头的「提交」就是它；等中心的只列内容，旁边是「修改」。
 // 几轮同时在办：要申请人办的那一轮打开，别的收着。看得到谁的申请、能办什么都由数据库判断（arr_registration 的 can_*）。
 import { useState, type ReactNode } from 'react';
-import { rpc, useViews, type Me, type Project, type Submission } from '../../api';
+import { rpc, useViews, type Me, type Project, type Submission, type UnitRound } from '../../api';
 import { day } from '../../base';
 import { lang, t } from '../../i18n';
 import { bjAt } from '../../mainTask';
 import { unitHref } from '../../unitBasics';
 import type { ArrClaim, ArrCycle, ArrSponsor } from '../../arr';
-import { freePools, liveIn, nextBy, nextOf } from './applyCore';
+import { roundText } from '../research/stage';
+import { freePools, nextOf } from './applyCore';
 import { StepButton, StepHost, type StepOpen } from './Apply';
 import { ApplyForm, applyLine, NEXT_NAME, Rules } from './ArrForm';
-import { arrDue, authorText, isAuthor, needReviewer, num, opened, resubText, reviewerText, scoreOf, ST, STATE, stateOf, stepLine, stepName, trackName, ym, type ArrReg } from './arrText';
+import { arrDue, authorText, isAuthor, needReviewer, num, opened, resubText, reviewerText, regState, scoreOf, ST, STATE, stateOf, stepName, trackName, ym, type ArrReg } from './arrText';
 import { arrMoveAct, assignAct, backAct, checkBack, checkPass, declineAct, dropAct, Issues, passAct, transferAct } from './ArrPane';
 import { BlockedButtons, blocked, useReminds } from './Remind';
 import { type Act, Button, Facts, Fold, Group, ListRow, MenuButton, Note, SectionHead, type Step, StepMark } from '../kit';
 
-export interface RoundData { regs: ArrReg[]; cycles: ArrCycle[]; claims: ArrClaim[]; subs: Submission[] }
-/** 这个研究单元在办的申请，要申请人办的在前，再按截稿先后 */
-export function liveRounds(regs: ArrReg[], cycles: ArrCycle[], unit: string): ArrReg[] {
-  const key = (r: ArrReg) => { const n = nextOf(r), c = cycles.find((x) => x.name === r.cycle); return [n ? 0 : 1, n ? nextBy(n, c) : c?.deadline ? Date.parse(c.deadline) : Infinity] as const; };
-  return liveIn(regs, unit).map((r) => ({ r, k: key(r) })).sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || b.r.created_at.localeCompare(a.r.created_at)).map((x) => x.r);
-}
+export interface RoundData { regs: ArrReg[]; cycles: ArrCycle[]; claims: ArrClaim[]; subs: Submission[]; stage: { rounds: UnitRound[] }[] }
 
 function Line({ name, st, children, end }: { name: string; st: Step['state']; children?: ReactNode; end?: ReactNode }) {
   return <div data-line={st} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-sep px-4 py-2 last:border-b-0">
@@ -31,7 +27,7 @@ function Line({ name, st, children, end }: { name: string; st: Step['state']; ch
 const Small = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <Button kind="quiet" size="sm" onClick={onClick}>{children}</Button>;
 
 /** 一轮：几行步骤，下面是能办的事 */
-function Round({ me, unit, r, d, setAct, setOpen, onDone }: { me: Me; unit: Project; r: ArrReg; d: RoundData; setAct: (a: Act) => void; setOpen: (o: StepOpen) => void; onDone: () => void }) {
+function Round({ me, unit, r, d, base, setAct, setOpen, onDone }: { me: Me; unit: Project; base: string; r: ArrReg; d: RoundData; setAct: (a: Act) => void; setOpen: (o: StepOpen) => void; onDone: () => void }) {
   const sponsors = useViews<{ x: ArrSponsor[] }>({ x: ['arr_sponsor'] }).data?.x ?? [], m = useReminds().find((x) => x.reg_id === r.id);
   const c = d.cycles.find((x) => x.name === r.cycle), s = r.steps, k = s.check, n = nextOf(r), fill = n === 'fill', items = c?.rules.items ?? [], author = isAuthor(r.reviewer_mode), hard = blocked(r);
   const claim = d.claims.find((x) => x.id === r.claim_id), job = d.claims.find((x) => x.reg_id === r.id && x.sponsor_id === me.id && x.can_decline), subs = d.subs.filter((x) => x.relation === 'self');
@@ -70,6 +66,7 @@ function Round({ me, unit, r, d, setAct, setOpen, onDone }: { me: Me; unit: Proj
           {c?.rules.resub === 'arr' && <Line name={t('重投')} st={r.resub == null ? 'todo' : 'done'} end={edit}>{again}</Line>}</>}
       <Line name={t('中心决定')} st={st(1)}>{r.status === 'approved' ? [r.decided_at && t('{0} 通过', { 0: day(r.decided_at).slice(5) }), r.decide_note].filter(Boolean).join(' · ') : fill ? '' : t('{0} 提交', { 0: day(r.created_at).slice(5) })}</Line>
       {s.flow.filter((i) => i > 1).map(row)}
+      {(r.stage === 'unsent' || r.stage === 'review') && <Line name={t('投出')} st={r.stage === 'review' ? 'done' : 'now'} end={r.can_send ? <Button size="sm" onClick={() => setOpen({ kind: 'sent', reg: r })}>{NEXT_NAME.sent}</Button> : r.submission_id ? <Button size="sm" kind="quiet" href={`${base}/${r.submission_id}`}>{t('评审和结果')}</Button> : undefined}>{r.stage === 'review' ? t('在审') : ''}</Line>}
     </Group>
     <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
       {r.can_decide && r.status === 'pending' && !hard && <Button onClick={() => setAct(passAct(r))}>{t('通过')}</Button>}{r.can_decide && hard && <BlockedButtons r={r} m={m} onAct={setAct} />}
@@ -82,16 +79,19 @@ function Round({ me, unit, r, d, setAct, setOpen, onDone }: { me: Me; unit: Proj
 }
 
 /** focus：地址指到的那一轮，先打开它 */
-export function LiveRounds({ me, unit, d, focus, setAct, onDone }: { me: Me; unit: Project; d: RoundData; focus?: string; setAct: (a: Act) => void; onDone: () => void }) {
+export function LiveRounds({ me, unit, d, base, focus, setAct, onDone }: { me: Me; unit: Project; d: RoundData; base: string; focus?: string; setAct: (a: Act) => void; onDone: () => void }) {
   const [open, setOpen] = useState<StepOpen | null>(null), [more, setMore] = useState<string[]>([]);
-  const own = unit.owner_id === me.id, live = liveRounds(d.regs, d.cycles, unit.id), free = own ? freePools(d.cycles, d.regs, unit.id) : [], first = live.find((r) => r.id === focus) ?? live[0], rest = live.filter((r) => r !== first);
+  // 哪几轮、谁在前由数据库排好：要申请人办的在前，再是等中心的、在审的
+  const own = unit.owner_id === me.id && unit.unit_status === 'active', live = d.stage[0]?.rounds ?? [], free = own ? freePools(d.cycles, d.regs, unit.id) : [], first = live.find((x) => x.reg && x.reg === focus) ?? live[0], rest = live.filter((x) => x !== first);
   if (!live.length && !free.length) return null;
-  const c = first && d.cycles.find((x) => x.name === first.cycle), one = (r: ArrReg) => <Round me={me} unit={unit} r={r} d={d} setAct={setAct} setOpen={setOpen} onDone={onDone} />;
-  const fold = (r: ArrReg) => { const on = more.includes(r.id);
-    return <Fold key={r.id} title={`${r.pool_title} · ${stateOf(r)}`} open={on} onToggle={() => setMore((o) => (on ? o.filter((x) => x !== r.id) : [...o, r.id]))}><div className="border-t border-sep p-3">{one(r)}</div></Fold>; };
+  const regOf = (x: UnitRound) => d.regs.find((r) => r.id === x.reg), top = first && regOf(first), c = top && d.cycles.find((x) => x.name === top.cycle), one = (r: ArrReg) => <Round me={me} unit={unit} base={base} r={r} d={d} setAct={setAct} setOpen={setOpen} onDone={onDone} />;
+  // 没有申请、直接登记的投稿，一行点进那篇稿件
+  const line = (x: UnitRound) => <ListRow key={x.sub} title={roundText(x)} sub={x.title} href={`${base}/${x.sub}`} />;
+  const fold = (x: UnitRound) => { const r = regOf(x); if (!r) return line(x); const on = more.includes(r.id);
+    return <Fold key={r.id} title={roundText(x)} open={on} onToggle={() => setMore((o) => (on ? o.filter((x) => x !== r.id) : [...o, r.id]))}><div className="border-t border-sep p-3">{one(r)}</div></Fold>; };
   return <section>
-    <SectionHead note={first ? [first.pool_title, c && arrDue(c)].filter(Boolean).join(' · ') : undefined}>{t('这一轮投稿')}</SectionHead>
-    {first && <div key={first.id}>{one(first)}</div>}
+    <SectionHead note={first ? [first.venue, c && first.stage !== 'review' && arrDue(c)].filter(Boolean).join(' · ') : undefined}>{t('这一轮投稿')}</SectionHead>
+    {first && (top ? <div key={top.id}>{one(top)}</div> : <Group>{line(first)}</Group>)}
     {rest.length > 0 && <Group className="mt-4">{rest.map(fold)}</Group>}
     {free.length > 0 && <Group className={first ? 'mt-4' : undefined}>{free.map((x) => <ListRow key={x.name} title={applyLine(x)}><StepButton act={{ kind: 'apply', pools: [x], by: 0 }} unit={unit} onOpen={setOpen} /></ListRow>)}</Group>}
     <StepHost open={open} cycles={d.cycles} onClose={() => setOpen(null)} onDone={onDone} />
@@ -108,4 +108,4 @@ export function OldRound({ r, me, cycles, setAct }: { r: ArrReg; me: Me; cycles:
     [t('投稿编号'), r.steps.number != null && String(r.steps.number)], [t('投稿'), r.submission_title]]} />
     {dests.length > 0 && <div className="mt-3"><MenuButton label={t('转到别的会')} acts={dests.map((c) => ({ label: c.title, onClick: () => setAct(transferAct(r, c.name, c.title)) }))} /></div>}</>;
 }
-export const oldTitle = (r: ArrReg): [string, string] => [t('申请投 {0}', { 0: r.pool_title }), stepLine(r)];
+export const oldTitle = (r: ArrReg): [string, string] => [t('申请投 {0}', { 0: r.pool_title }), regState(r)];

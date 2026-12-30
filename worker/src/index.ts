@@ -369,6 +369,7 @@ export const RPC: Record<string, [string, string][]> = {
   link_arr_registration: [['id', 'uuid'], ['submission', 'uuid']],
   // 第 3、4 步（0771）：填 OpenReview 投稿编号；投前检查 items 是这个投稿池 rules.items 里各项的 code（ARR 也可读 arr_check_item），逐项核对过才填
   record_arr_number: [['id', 'uuid'], ['number', 'int'], ['link', 'text']],
+  record_arr_sent: [['id', 'uuid']],
   submit_arr_check: [['id', 'uuid'], ['items', 'text[]']],
   decide_arr_check: [['id', 'uuid'], ['pass', 'boolean'], ['note', 'text']],
   link_arr_submission: [['claim', 'uuid'], ['submission', 'uuid']],
@@ -592,7 +593,7 @@ export const RPC: Record<string, [string, string][]> = {
   director_task_save: [['id', 'uuid'], ['title', 'text'], ['detail', 'text'], ['kinds', 'text'], ['cond', 'text'], ['due', 'text'], ['starts', 'date'], ['coin', 'text'], ['overdue', 'text'], ['active', 'boolean']],
   // 课题出资购置的设备注明在用的研究单元（0302）：unit 省略即清掉；只能选本课题下的研究单元，课题负责人或财务岗办
   set_asset_unit: [['stock', 'uuid'], ['unit', 'uuid']],
-  end_unit: [['unit', 'uuid']],
+  end_unit: [['unit', 'uuid'], ['keep', 'boolean']],
   reopen_unit: [['unit', 'uuid']],
   save_time_log: [['period', 'date'], ['items', 'jsonb']],
   confirm_time_logs: [['project', 'uuid'], ['period', 'date']],
@@ -3688,6 +3689,8 @@ export const newToken = () => 'clain_' + b64u(crypto.getRandomValues(new Uint8Ar
 // 密钥的保存和取用（/api/secret）不经 MCP 开放。
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 // 只读的工具：调用记进 api_read_day，并抽样记 api_call（写操作仍逐条记 api_call）
+// 投稿走到哪（0802 unit_stage）
+const UNIT_STAGES = ['writing', 'fill', 'decide', 'reviewer', 'sponsor', 'number', 'check', 'checking', 'unsent', 'review', 'accepted', 'applying', 'ended'] as const;
 export const MCP_READ_TOOLS = new Set(['whoami', 'list_views', 'read_view', 'list_actions', 'research_units', 'people_list', 'person_card', 'person_day', 'person_activity', 'candidate_list', 'candidate_card', 'people_actions', 'milestones', 'assist_review', 'finance_meeting', 'aldine_projects', 'aldine_changes', 'file_link', ...ALDINE_READ_TOOLS]);
 const readCount = (o: any) => typeof o?.count === 'number' ? o.count : Array.isArray(o) ? o.length : null;
 const str = { type: 'string' } as const;
@@ -3709,9 +3712,10 @@ export const MCP_TOOLS = [
       key: { ...str, description: '完整的 key，不要带空格' }, hint: { ...str, description: '掩码，省略则取 key 的前三位和后四位' },
       key_id: { ...str, description: '平台上这枚 key 的编号；删除和调额度时按编号认 key，不再按尾号' } } } },
   // 研究目录（「研究 › 课题与研究单元」一页）：只读，与网页同一张视图（api.research_unit），可见性照网页
-  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、主 Aldine 项目、本期阶段稿是否已交、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
+  { name: 'research_units', description: '列研究目录：每个研究单元的编号（id）、code、名称、所挂课题、负责人、状态（applying 申请中 / active 进行中 / ended 已结束）、主 Aldine 项目、本期阶段稿是否已交、投稿走到哪（stage 代码、stage_name 名称、stage_venue 会议、stage_who 等谁：applicant 申请人、centre 中心、venue 会议；rounds 是在办的每一轮）、最近里程碑（本稿最近的一个点：milestone_kind 类型、milestone_on 日期、会议、轮次、状态）。不含预算数字。默认不列已结束的；已结束的只有负责人、名单里的人、财务岗和中心负责人看得到。只读。',
     inputSchema: { type: 'object', properties: {
       status: { ...str, enum: ['applying', 'active', 'ended'], description: '只列这一种状态；省略则列申请中和进行中' },
+      stage: { ...str, enum: [...UNIT_STAGES], description: '只列投稿走到这一步的：writing 写稿、fill 要补齐、decide 等中心决定、reviewer 填互审人、sponsor 等担保人、number 填编号、check 投前检查、checking 等中心检查、unsent 待投出、review 在审、accepted 录用、applying 申请中、ended 已结束' },
       mine: { type: 'boolean', description: 'true 只列本人是负责人或在名单上的' },
       missing: { type: 'boolean', description: 'true 只列进行中、本期阶段稿还没交的' },
       topic: { ...str, description: '课题编号（如 P-07），只列这个课题下的' } } } },
@@ -3876,10 +3880,12 @@ async function mcpTool(run: Run, who: TokenWho, name: string, a: Record<string, 
     if (a.status != null && !['applying', 'active', 'ended'].includes(a.status)) throw new Error('status 只能是 applying、active、ended');
     const f: [string, string][] = [];
     if (a.status) f.push(['unit_status', a.status]);
+    if (a.stage != null && !(UNIT_STAGES as readonly string[]).includes(a.stage)) throw new Error(`stage 只能是 ${UNIT_STAGES.join('、')}`);
+    if (a.stage) f.push(['stage', a.stage]);
     if (a.mine === true) f.push(['mine', 'true']);
     if (a.missing === true) f.push(['unit_status', 'active'], ['snapshot_in', 'false']);
     if (typeof a.topic === 'string' && a.topic.trim()) f.push(['topic_code', a.topic.trim()]);
-    const rows = (await readView(run, uid, 'research_unit', f)).filter((r: any) => a.status || r.unit_status !== 'ended')
+    const rows = (await readView(run, uid, 'research_unit', f)).filter((r: any) => a.status || a.stage || r.unit_status !== 'ended')
       .sort((x: any, y: any) => String(x.topic_code ?? '').localeCompare(String(y.topic_code ?? '')) || String(x.code).localeCompare(String(y.code)));
     // 双周表和停滞已取消（0783）：视图里这几列恒为空或固定值，不带出来
     return { units: rows.map(({ biweekly_in, biweekly_missed, stall, ...r }: any) => r), count: rows.length };

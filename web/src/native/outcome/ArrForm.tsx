@@ -234,10 +234,11 @@ export function CheckForm({ r, items, onClose, onDone }: { r: ArrReg; items: Poo
   </FormSheet>;
 }
 // 在办的申请要申请人做的一件事，名字和表
-export const NEXT_NAME = { number: t('填编号'), check: t('投前检查'), fill: t('补齐'), reviewer: t('填互审人'), edit: t('改申请') } as const;
+export const NEXT_NAME = { number: t('填编号'), check: t('投前检查'), fill: t('补齐'), reviewer: t('填互审人'), edit: t('改申请'), sent: t('已投出') } as const;
 export function RegStep({ r, kind, items, onClose, onDone }: { r: ArrReg; kind: keyof typeof NEXT_NAME; items: PoolItem[]; onClose: () => void; onDone: () => void }) {
   if (kind === 'number') return <ActHost act={numberAct(r)} onClose={onClose} onDone={onDone} />;
   if (kind === 'reviewer') return <ActHost act={reviewerAct(r)} onClose={onClose} onDone={onDone} />;
+  if (kind === 'sent') return <ActHost act={{ title: t('已投出：{0}', { 0: r.title }), submitLabel: t('已投出'), hint: t('稿件在会议网站上已经投出。登记以后，这一轮就是「在审」。'), fields: [], run: () => rpc('record_arr_sent', { id: r.id }) }} onClose={onClose} onDone={onDone} />;
   if (kind === 'check') return <CheckForm r={r} items={items} onClose={onClose} onDone={onDone} />;
   return <ApplyForm unit={r.project_id ? { id: r.project_id, name: r.unit_name ?? '' } : undefined} reg={r} pool={r.cycle} onClose={onClose} onDone={onDone} />;
 }

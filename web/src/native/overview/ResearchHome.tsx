@@ -1,5 +1,5 @@
 // 后台 › 研究 的总览（/s-research）：四个数、两张图、两个短列表。数和目录（/research/all）用同一份算法（research/stage.ts），点一个数到的列表正好是那几行。
-import { useViews, type Achievement, type Me, type Milestone, type Project, type ResearchUnit, type Submission } from '../../api';
+import { useViews, type Achievement, type Me, type Project, type ResearchUnit, type Submission } from '../../api';
 import { day, today } from '../../base';
 import { t } from '../../i18n';
 import { bjAt } from '../../mainTask';
@@ -9,16 +9,17 @@ import type { ArrCycle } from '../../arr';
 import { useToolbar } from '@/app/Toolbar';
 import { Columns, Empty, Group, ListRow, Loading, Page, Rows, SectionHead, Stats } from '../kit';
 import { isAuthor, poolAt, type ArrReg } from '../outcome/arrText';
-import { dirCount, stagesOf, type DirFilter } from '../research/stage';
+import { dirCount, dirMatch, yearsOf, type DirFilter } from '../research/stage';
 import { daysTo, Half, lastPeriods, md, periodEnd, Two } from './parts';
 
-export type ResearchViews = { units: ResearchUnit[]; subs: Submission[]; achs: Achievement[]; ms: Milestone[]; regs: ArrReg[] };
-export const RESEARCH_VIEWS = { units: ['research_unit'], subs: ['submission'], achs: ['achievement'], ms: ['milestone'], regs: ['arr_registration'] } as { [K in keyof ResearchViews]: [string] };
+export type ResearchViews = { units: ResearchUnit[]; subs: Submission[]; achs: Achievement[]; regs: ArrReg[] };
+export const RESEARCH_VIEWS = { units: ['research_unit'], subs: ['submission'], achs: ['achievement'], regs: ['arr_registration'] } as { [K in keyof ResearchViews]: [string] };
 /** 总览和研究总览的四个数 */
 export function researchNumbers(d: ResearchViews) {
-  const stage = stagesOf(d), year = Number(today().slice(0, 4)), n = (f: DirFilter, y = year) => dirCount(f, d.units, stage, y);
-  const venues = new Map<string, number>(); for (const u of d.units) { const s = stage(u.id); if (s.sub) for (const v of s.venues) venues.set(v, (venues.get(v) ?? 0) + 1); }
-  return { active: n('active'), given: n('in'), sub: n('sub'), year: n('year'), lastYear: n('year', year - 1), unbound: n('unbound'), venues: [...venues].sort((a, b) => b[1] - a[1]) };
+  const years = yearsOf(d), year = Number(today().slice(0, 4)), n = (f: DirFilter, y = year) => dirCount(f, d.units, years, y);
+  // 每个会几篇：ARR 各轮算一个会
+  const venues = new Map<string, number>(); for (const u of d.units.filter((x) => dirMatch('review', x, [], year))) { const v = /\barr\b/i.test(u.stage_venue ?? '') ? 'ARR' : (u.stage_venue ?? '').replace(/ \d{4}(-\d\d)?$/, ''); venues.set(v, (venues.get(v) ?? 0) + 1); }
+  return { active: n('all'), given: n('in'), review: n('review'), year: n('year'), lastYear: n('year', year - 1), unbound: n('unbound'), venues: [...venues].sort((a, b) => b[1] - a[1]) };
 }
 /** 等中心负责人定审稿人的申请，一个投稿池一行 */
 export const waitReviewer = (regs: ArrReg[], pool: string) => regs.filter((r) => r.cycle === pool && r.steps.state === 'sponsor' && !isAuthor(r.reviewer_mode)).length;
@@ -36,12 +37,12 @@ export function ResearchHome({ me }: { me: Me }) {
     .filter((x) => x.max > 0).sort((a, b) => b.max - a.max || a.code.localeCompare(b.code)).slice(0, 6);
   const pools = data.cycles.filter((c) => !c.over && c.deadline && Date.parse(c.deadline) > Date.now()).sort((a, b) => a.deadline!.localeCompare(b.deadline!)).slice(0, 5);
   const waits = data.cycles.filter((c) => c.live).map((c) => ({ c, n: waitReviewer(data.regs, c.name) })).filter((x) => x.n > 0);
-  const to = (f: DirFilter) => researchHref('dir', f === 'active' ? '' : f);
+  const to = (f: DirFilter) => researchHref('dir', f === 'all' ? '' : f);
   return <Page wide>
     <Stats items={[
-      { label: t('在做的研究单元'), value: n.active, sub: t('{0} 个课题', { 0: topics.size }), href: to('active') },
+      { label: t('在做的研究单元'), value: n.active, sub: t('{0} 个课题', { 0: topics.size }), href: to('all') },
       { label: t('本期已交阶段稿'), value: `${n.given}/${n.active}`, bar: [n.given, n.active], sub: start && t('到 {0} 截止', { 0: md(periodEnd(start)) }), href: to('in') },
-      { label: t('在投'), value: n.sub, sub: n.venues.map(([v, k]) => `${v} ${k}`).join(' · ') || undefined, href: to('sub') },
+      { label: t('在审'), value: n.review, sub: n.venues.map(([v, k]) => `${v} ${k}`).join(' · ') || undefined, href: to('review') },
       { label: t('今年录用'), value: n.year, sub: t('去年 {0}', { 0: n.lastYear }), href: to('year') }]} />
     <Two>
       <Half><SectionHead note={t('近 6 期')}>{t('每期交了多少份')}</SectionHead>

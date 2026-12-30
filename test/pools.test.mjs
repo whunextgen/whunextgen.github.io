@@ -67,7 +67,8 @@ eq(await cap(A1), [{ name: '虚构老师甲', cap: 20, approved: 1, pending: 1, 
 eq([(await row(a1)).steps.state, (await row(a1)).steps.flow, (await as(O, "select jsonb_array_length(rules->'tracks') t, jsonb_array_length(rules->'items') i from api.arr_cycle"))[0]], ['done', [1, 2, 3, 4], { t: 30, i: 10 }], '四步、方向和十项检查照旧');
 for (const f of files.filter((x) => x > FILE && x < '0790')) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 // 0790–0792 上线：以前开的 ICML 池子，检查项「互审人」写着「中心定的这位」的改过来，别的字不动；自己改过的不动；以前定好的互审人留着
-const LATE = files.filter((x) => x >= '0790'), late = async () => { for (const f of LATE) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8')); };
+// 0802 给 api.arr_registration 加了列，在它以后重跑 0792 的旧视图会报错（上线时每个迁移只跑一次），所以重跑前先去掉视图，由 0792 建回来
+const LATE = files.filter((x) => x >= '0790'), late = async () => { await db.exec('drop view if exists api.arr_registration'); for (const f of LATE) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8')); };
 await db.exec('begin');
 { const z1 = await call(D, 'save_arr_pool', { from: 'ICML' }), z2 = await call(D, 'save_arr_pool', { from: 'ICML', rules: { venue: '虚构会', title: '虚构会 2028' } });
   const OLD = '投稿表里填的就是中心定的这位，本人知道要在 2 月 24 日到 3 月 16 日审稿。', it = async (c) => q('select id, code, label, explain, ord from arr_pool_item where cycle=$1 order by id', [c]);

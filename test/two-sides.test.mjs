@@ -110,15 +110,18 @@ for (const last of ['front', 'back']) {
 
 // ---------- 三、总览的数等于列表的行 ----------
 const YEAR = 2026, unit = (id, o = {}) => ({ id, code: id, name: `虚构单元${id}`, topic_id: 't', unit_status: 'active', snapshot_in: false, aldine_main: 'x', period_start: '2026-12-21', mine: false, ...o });
-const units = [unit('a', { snapshot_in: true }), unit('b', { aldine_main: null }), unit('c', { snapshot_in: true, aldine_main: null }), unit('d', { unit_status: 'ended' }), unit('e', { unit_status: 'applying' })];
+const STG = (stage, stage_name, stage_who = null, stage_venue = null, stage_note = null) => ({ stage, stage_name, stage_who, stage_venue, stage_note, rounds: [] });
+const units = [unit('a', { snapshot_in: true, ...STG('review', '在审', 'venue', 'ACL ARR 2026-10') }), unit('b', { aldine_main: null, ...STG('writing', '写稿', null, null, 'AAAI 2026-08 未录用') }), unit('c', { snapshot_in: true, aldine_main: null, ...STG('fill', '要补齐', 'applicant', 'ICML 2027') }), unit('d', { unit_status: 'ended', ...STG('accepted', '录用', null, 'ACL 2026') }), unit('e', { unit_status: 'applying', ...STG('applying', '申请中') })];
 const subm = (project_id, status, o = {}) => ({ id: `${project_id}${status}`, project_id, relation: 'self', venue: 'ACL ARR', cycle: '2026-10-01', title: '虚构题目', submitted_on: null, status, prev_id: null, mean_overall: null, scale: '5', ...o });
 const data = { units, subs: [subm('a', 'review'), subm('b', 'rejected'), subm('d', 'accepted')], ms: [], regs: [], achs: [{ id: 'z', project_id: 'd', title: '虚构题目', venue: 'ACL', year: YEAR, status: 'accepted', accept_on: '2026-05-02', publish_on: null, submission_id: 'daccepted', created_at: '2026-05-02' }] };
-const st = stage.stagesOf(data);
-for (const [f, rows] of [['active', ['a', 'b', 'c']], ['in', ['a', 'c']], ['missing', ['b']], ['unbound', ['b', 'c']], ['sub', ['a']], ['accepted', ['d']], ['year', ['d']]]) {
+const st = stage.yearsOf(data);
+for (const [f, rows] of [['all', ['a', 'b', 'c']], ['in', ['a', 'c']], ['unbound', ['b', 'c']], ['review', ['a']], ['todo', ['c']], ['wait', []], ['writing', ['b']], ['accepted', ['d']], ['year', ['d']]]) {
   eq(units.filter((u) => stage.dirMatch(f, u, st(u.id), YEAR)).map((u) => u.id), rows, `目录筛选 ${f}`);
   eq(stage.dirCount(f, units, st, YEAR), rows.length, `数等于行：${f}`); eq(stage.dirFilter(f), f, `地址里认得 ${f}`);
 }
-const num = res.researchNumbers(data); eq([num.active, num.given, num.sub, num.unbound, num.venues], [3, 2, 1, 2, [['ARR', 1]]], '研究总览的数');
+eq(['active', 'sub', 'missing', 'xx'].map(stage.dirFilter), ['all', 'review', 'all', 'all'], '旧地址里的筛选照旧认'); eq(units.filter(stage.noDraft).map((u) => u.id), ['b'], '本期未交');
+eq(units.map(stage.stageText), ['ACL ARR 2026-10 · 在审', '写稿 · AAAI 2026-08 未录用', 'ICML 2027 · 要补齐', 'ACL 2026 · 录用', '申请中'], '一句状态'); eq(units.map(stage.stageTone), ['doing', 'off', 'wait', 'done', 'doing'], '点的颜色');
+const num = res.researchNumbers(data); eq([num.active, num.given, num.review, num.unbound, num.venues], [3, 2, 1, 2, [['ARR', 1]]], '研究总览的数');
 const now = '2026-12-30', card = (id, cutoff_date, status = 'active') => ({ card_id: id, status, cutoff_date, cur: '100', actual: '10', commit: '5' });
 const cards = [card('1', '2026-12-29'), card('3', '2027-02-28'), card('2', '2026-12-30'), card('4', '2027-03-01'), card('5', '2027-01-05', 'settled')];
 eq(fin.validCards(cards, now).map((c) => c.card_id), ['3', '2', '4'], '有效期内：当天还算'); eq(fin.soonCards(cards, now).map((c) => c.card_id), ['2', '3'], '60 天内到期，先到期的在前'); eq(fin.availOf(fin.validCards(cards, now)), 255, '有效期内可用');
@@ -143,7 +146,7 @@ const act0 = apply.unitAct([], pools, 'a', T0); eq([act0.kind, act0.pools.map((c
 eq(apply.freePools(pools, [reg()], 'a', T0).map((c) => c.name), ['ARR'], '有在办的申请，那个池不再列'); eq(apply.freePools(pools, [reg({ project_id: 'b' })], 'a', T0).length, 2, '别的单元的申请不影响');
 eq(apply.freePools(pools, [reg({ status: 'withdrawn' })], 'a', T0).length, 2, '撤回以后可以再申请');
 const number = reg({ status: 'approved', steps: { state: 'number', can_number: true } });
-for (const [r, want] of [[reg({ issues: [{ code: 'missing' }] }), 'fill'], [reg({ status: 'returned' }), 'fill'], [number, 'number'], [reg({ status: 'approved', steps: { state: 'todo', can_check: true } }), 'check'], [reg({ status: 'approved', steps: { state: 'sponsor' } }), null]]) eq(apply.nextOf(r), want, `在办的申请下一步：${want}`);
+for (const [r, want] of [[reg({ issues: [{ code: 'missing' }] }), 'fill'], [reg({ status: 'returned' }), 'fill'], [number, 'number'], [reg({ status: 'approved', steps: { state: 'todo', can_check: true } }), 'check'], [reg({ status: 'approved', steps: { state: 'sponsor' } }), null], [reg({ status: 'approved', stage: 'unsent', can_send: true, steps: { state: 'done' } }), 'sent'], [reg({ status: 'approved', stage: 'review', steps: { state: 'number', can_number: true } }), null]]) eq(apply.nextOf(r), want, `在办的申请下一步：${want}`);
 eq(apply.unitAct([number], pools, 'a', T0).kind, 'number', '在办的申请有要办的，先办它'); eq(apply.unitAct([], [pools[2]], 'a', T0), null, '没有开着的池就没有按钮');
 eq([apply.subFirst({ by: 5 }, 9), apply.subFirst({ by: 9 }, 5), apply.subFirst({ by: 9 }, null), apply.subFirst(null, 5)], [true, false, true, false], '页头主按钮：投稿更急时才换');
 // 预填
