@@ -1344,7 +1344,7 @@ export const EN: Record<string, string> = {
   "CLAIN 中心": "CLAIN",
   "正则": "Zhengze",
   "按课题和研究单元编制年度预算，按当年经费卡执行，按学校入账决算。请使用中心飞书账号登录。": "Prepare annual budgets by topic and research unit, execute against the current year's fund accounts, and settle final accounts against school postings. Sign in with your CLAIN Feishu account. ",
-  "飞书登录 →": "Sign in with Feishu →",
+  "飞书登录": "Sign in with Feishu",
   "预算{0}{1}决算": "Budget{0}{1}final accounts",
   "页面加载异常": "Page failed to load",
   "其他页面不受影响。可重新加载后重试；仍无法恢复的，请将以下信息发送管理员。": "Other pages are not affected. Reload and try again; if it still fails, send the information below to the administrator. ",

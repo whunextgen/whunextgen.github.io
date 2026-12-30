@@ -4,23 +4,22 @@
 // 头像菜单：本人的页、外观（浅色 / 深色 / 跟随系统）、文字大小四档、键盘快捷键、使用指南、语言、退出。
 // 快捷键：⌘K 搜索、J/K 在列表里上下、↩ 打开、⌘↩ 主操作、⌘[ 返回、⌘/ 快捷键一览。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Award, BookOpen, Bot, PanelBottom, ChevronLeft, ChevronRight, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Search, UserRound, Wallet } from 'lucide-react';
-import { cn } from 'cn';
+import { Award, BookOpen, Bot, PanelBottom, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, UserRound, Wallet } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { logout, queryClient, rpc, viewKey, type Me } from '../api';
-import { ROLE } from '../ui';
+import { ROLE } from '../base';
 import { lang, setLang, t } from '../i18n';
 import { autoBack, backTo, go, goBack, nameStep, stepBack, stepUp } from '../bridge';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { openFeedback } from '../feedback';
-import { ActDialog, Segmented } from '@/native/kit';
 import { useTheme, type Theme } from '@/lib/theme';
 import { TEXT_SIZES, useTextSize, type TextSize } from '@/lib/textSize';
 import type { Page } from '../nav';
+import { ActDialog, Button, Segmented, Face } from '@/native/kit';
+import { BackIcon, NextIcon, SearchIcon } from '@/native/icons';
 
 // 手机：头像菜单「标签栏」发这个事件，打开标签栏的自选（app/TabBar.tsx）
 export const TABS_EDIT = 'zz-tabs-edit';
@@ -52,9 +51,8 @@ export const useSearch = () => { const c = useContext(ToolsCtx); return [c?.sear
 // 默认的状态行：北京时间的今天
 const todayLine = () => new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date());
 
-export const initial = (name: string) => name.trim().slice(-2);
 // 玻璃圆钮（控件层）
-const glassBtn = 'glass rounded-full text-foreground hover:bg-[var(--zz-fill-2)]';
+const glassBtn = 'glass rounded-full hover:bg-fill-2';
 
 export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title: string; menu: Page[]; mobile: boolean }) {
   const tools = useTools();
@@ -69,15 +67,14 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
   const narrow = tools.group ? 'w-8 justify-center min-[1440px]:w-52 min-[1440px]:px-3' : 'w-44 px-3 lg:w-52', hide = tools.group ? 'max-[1439px]:hidden' : '';
   const right = (
     <div className="flex shrink-0 items-center gap-2">
-      {tools.group && <div className="glass flex h-8 items-center gap-0.5 rounded-full px-0.5">{tools.group}</div>}
+      {tools.group && <div className="glass flex h-8 items-center gap-px rounded-full px-px max-md:h-11 [&_[data-slot=button]]:h-7 [&_[data-slot=button]]:rounded-full max-md:[&_[data-slot=button]]:h-11">{tools.group}</div>}
       {/* 手机上搜索在标签栏末端的圆钮 */}
-      {!mobile && <button type="button" onClick={() => setSearch(true)} className={cn('glass flex h-8 items-center gap-1.5 rounded-full text-sub text-[var(--zz-label-2)]', narrow)} aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
-            <Search className="size-3.5" /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small text-muted-foreground', hide)}>⌘K</kbd>
-        </button>}
-      {tools.primary}
+      {!mobile && <Button kind="quiet" onClick={() => setSearch(true)} className={cn('glass rounded-full font-normal text-muted-foreground', narrow)} aria-label={t('搜索')} aria-keyshortcuts="Meta+K">
+            <SearchIcon aria-hidden /><span className={cn('flex-1 text-left', hide)}>{t('搜索')}</span><kbd className={cn('text-small', hide)}>⌘K</kbd>
+        </Button>}
+      {tools.primary && <div className="contents [&_[data-slot=button]]:rounded-full">{tools.primary}</div>}
       {/* 反馈：每一页都在，弹出表单并记下当前页面；表单里有到「反馈」页的链接 */}
-      <button type="button" onClick={() => openFeedback()} className={cn(glassBtn, 'flex shrink-0 items-center justify-center', mobile ? 'size-11' : 'size-8')} title={t('反馈')} aria-label={t('反馈')}>
-        <MessageSquare aria-hidden className={mobile ? 'size-5' : 'size-4'} /></button>
+      <Button kind="quiet" size="icon" onClick={() => openFeedback()} className={glassBtn} title={t('反馈')} aria-label={t('反馈')}><MessageSquare aria-hidden className={mobile ? 'size-5' : 'size-4'} /></Button>
       <UserMenu me={me} menu={menu} onKeys={() => setKeys(true)} mobile={mobile} />
     </div>
   );
@@ -86,8 +83,8 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
       {mobile ? (
         <>
           <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 px-4 pt-[env(safe-area-inset-top)]">
-            {back && <button type="button" data-auto-back={own ? undefined : ''} onClick={goUp} className={cn(glassBtn, 'mr-auto flex h-11 min-w-0 items-center gap-0.5 pr-3.5 pl-2 text-sub')} aria-label={t('返回{0}', { 0: back.label })}>
-              <ChevronLeft aria-hidden className="size-5 shrink-0" /><span className="truncate">{back.label}</span></button>}
+            {back && <Button kind="quiet" data-auto-back={own ? undefined : ''} onClick={goUp} className={cn(glassBtn, 'mr-auto min-w-0 shrink gap-1 pr-4 pl-2 font-normal max-md:px-3')} aria-label={t('返回{0}', { 0: back.label })}>
+              <BackIcon aria-hidden className="size-5" /><span className="truncate">{back.label}</span></Button>}
             {right}</header>
           <div className="px-4 pb-2">
             <div className="flex items-start justify-between gap-2"><h1 className="min-w-0 text-large font-bold tracking-tight">{title}</h1>{tools.beside}</div>
@@ -95,10 +92,10 @@ export function Toolbar({ me, title: pageTitle, menu, mobile }: { me: Me; title:
           </div>
         </>
       ) : (
-        <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center gap-2.5 bg-background/80 px-3 backdrop-blur-xl after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3.5 after:bg-gradient-to-b after:from-background/80 after:to-transparent md:px-4">
+        <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center gap-3 bg-background/80 px-3 backdrop-blur-xl after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3.5 after:bg-gradient-to-b after:from-background/80 after:to-transparent md:px-4">
           <SidebarTrigger className="size-8 text-muted-foreground" aria-label={t('收起或展开侧栏')} />
-          {back && <button type="button" data-back="" data-auto-back={own ? undefined : ''} onClick={goUp} className="-ml-1 flex h-8 max-w-48 shrink-0 items-center gap-0.5 rounded-full pr-2.5 pl-1 text-sub text-muted-foreground hover:bg-[var(--zz-fill)] hover:text-foreground" aria-label={t('返回{0}', { 0: back.label })} title="⌘[">
-            <ChevronLeft aria-hidden className="size-4 shrink-0" /><span className="truncate">{back.label}</span></button>}
+          {back && <Button kind="quiet" data-back="" data-auto-back={own ? undefined : ''} onClick={goUp} className="-ml-1 max-w-48 gap-1 rounded-full pr-3 pl-1 font-normal text-muted-foreground hover:text-foreground" aria-label={t('返回{0}', { 0: back.label })} title="⌘[">
+            <BackIcon aria-hidden /><span className="truncate">{back.label}</span></Button>}
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <div className="flex min-w-0 flex-col justify-center leading-tight">
               <b className="truncate text-title font-bold">{title}</b>
@@ -190,7 +187,7 @@ function KeysDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: b
       <DialogContent className="sm:max-w-sm">
         <DialogHeader><DialogTitle>{t('键盘快捷键')}</DialogTitle><DialogDescription>{t('Windows 上 ⌘ 换成 Ctrl。在输入框里时 J、K 照常打字。')}</DialogDescription></DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-body">
-          {SHORTCUTS.map(([k, v]) => <div key={k} className="contents"><dt><kbd className="rounded-md bg-muted px-1.5 py-0.5 text-sub">{k}</kbd></dt><dd>{v}</dd></div>)}
+          {SHORTCUTS.map(([k, v]) => <div key={k} className="contents"><dt><kbd className="rounded-md bg-muted px-2 py-1 text-sub">{k}</kbd></dt><dd>{v}</dd></div>)}
         </dl>
       </DialogContent>
     </Dialog>
@@ -212,32 +209,29 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className={cn(glassBtn, mobile ? 'size-11' : 'size-8')} aria-label={t('本人：{name}', { name: me.name })}>
-            <Avatar className={mobile ? 'size-10' : 'size-7'}>
-              {me.avatar_url && <AvatarImage src={me.avatar_url} alt="" referrerPolicy="no-referrer" />}
-              <AvatarFallback className="bg-transparent text-small font-semibold text-foreground">{initial(me.name)}</AvatarFallback>
-            </Avatar>
+          <Button kind="quiet" size="icon" className={glassBtn} aria-label={t('本人：{name}', { name: me.name })}>
+            <Face who={{ name: me.name, avatar: me.avatar_url }} className={cn('[&_[data-slot=avatar-fallback]]:bg-transparent', mobile ? 'size-10' : 'size-7')} />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-72 rounded-xl p-1.5" align="end" sideOffset={8}>
+        <DropdownMenuContent className="w-72 rounded-xl p-2" align="end" sideOffset={8}>
           <DropdownMenuLabel className="font-normal"><b className="block text-body">{me.name}</b><span className="text-small text-muted-foreground">{role}</span></DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? ChevronRight; return <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
+            {menu.map(([href, label]) => { const I = MENU_ICON[href] ?? NextIcon; return <DropdownMenuItem key={href} asChild><a href={href}><I />{label}</a></DropdownMenuItem>; })}
             <DropdownMenuItem onSelect={() => setScholar(true)} title={me.scholar_url ?? t('填写本人的谷歌学术主页')}><GraduationCap />{t('学术主页')}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => go('/people/me')} title={t('本人的资料、研究单元、考核和经历')}><UserRound />{t('我的档案')}</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <div className="px-2 pt-1 pb-2" onKeyDown={(e) => e.stopPropagation()}>
-            <div className="mb-1.5 text-small text-muted-foreground" aria-hidden>{t('外观')}</div>
+            <div className="mb-2 text-small text-muted-foreground" aria-hidden>{t('外观')}</div>
             <Segmented label={t('外观')} value={theme} onChange={setTheme} options={THEMES} className="w-full" />
             <label className="mt-3 mb-1 block text-small text-muted-foreground" htmlFor="zz-text-size">{t('文字大小')} · {SIZE_NAME[textSize]}</label>
             <div className="flex items-center gap-2">
-              <span aria-hidden className="text-[11px]">A</span>
-              <input id="zz-text-size" type="range" min={1} max={4} step={1} value={textSize} list="zz-text-ticks" className="h-1 flex-1 accent-[var(--brand)]"
+              <span aria-hidden className="text-small">A</span>
+              <input id="zz-text-size" type="range" min={1} max={4} step={1} value={textSize} list="zz-text-ticks" className="h-1 flex-1 accent-brand"
                 aria-valuetext={SIZE_NAME[textSize]} onChange={(e) => setTextSize(Number(e.target.value) as TextSize)} />
               <datalist id="zz-text-ticks">{TEXT_SIZES.map((v) => <option key={v} value={v} />)}</datalist>
-              <span aria-hidden className="text-[17px]">A</span>
+              <span aria-hidden className="text-title">A</span>
             </div>
           </div>
           <DropdownMenuSeparator />
@@ -246,7 +240,7 @@ function UserMenu({ me, menu, onKeys, mobile }: { me: Me; menu: Page[]; onKeys: 
           <DropdownMenuItem onSelect={() => setLang(lang === 'en' ? 'zh' : 'en')}><Languages />{lang === 'en' ? '中文' : 'English'}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => logout().finally(() => location.reload())}><LogOut />{t('退出')}</DropdownMenuItem>
-          <div className="px-2 pt-1 pb-0.5 text-[11px] text-muted-foreground tabular-nums">{t('正则 v')}{__APP_VERSION__}</div>
+          <div className="px-2 pt-1 pb-1 text-small text-muted-foreground tabular-nums">{t('正则 v')}{__APP_VERSION__}</div>
         </DropdownMenuContent>
       </DropdownMenu>
       {scholar && <ActDialog title={t('谷歌学术主页')} submitLabel={t('保存')}

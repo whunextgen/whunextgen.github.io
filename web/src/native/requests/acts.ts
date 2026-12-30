@@ -2,9 +2,9 @@
 // 能不能办由 actionsFor 列出、最终由后台判断，这里不放宽
 import type { Me, Req } from '../../api';
 import { actionsFor } from '../../pages/Requests';
-import { can, day, num, today } from '../../ui';
+import { can, day, num, today } from '../../base';
 import { t } from '../../i18n';
-import type { FinAct } from '../finance/kit';
+import type { DoAct } from '../kit';
 
 // 能办的事里哪些算「等我办」（关联预算行、释放、变更经费卡这类补救不算）
 export const WORK = new Set([t('确认'), t('核对通过'), t('批准'), t('提交学校'), t('入账'), t('推进采购')]);
@@ -16,9 +16,9 @@ export function mainOf<A extends { label: string; danger?: boolean }>(r: Req, ac
 }
 // 和主操作一起放在小单子里的另一种办法：不同意、退回、驳回、废标流标（释放、变更经费卡在单据页里）
 const TURN: Record<string, string[]> = { [t('确认')]: [t('不同意')], [t('核对通过')]: [t('退回')], [t('批准')]: [t('驳回')], [t('入账')]: [t('退回')], [t('推进采购')]: [t('废标/流标')] };
-export interface RowDo { main: FinAct; turns: FinAct[] }
+export interface RowDo { main: DoAct; turns: DoAct[] }
 export function rowDo(me: Me, r: Req): RowDo | undefined {
-  const acts = actionsFor(me, r, []) as FinAct[], main = mainOf(r, acts);
+  const acts = actionsFor(me, r, []) as DoAct[], main = mainOf(r, acts);
   return main && { main, turns: acts.filter((a) => a.danger && TURN[main.label]?.includes(a.label)) };
 }
 /** 财务岗能改预算行；还没批的由申请人选，已有的不在这里换 */

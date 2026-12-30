@@ -144,8 +144,8 @@ assert.ok(tab.includes('<FormSheet') && tab.includes('<CheckCircle'), '自选标
   assert.ok(!fb.includes('feedback-fab') && !fb.includes("t('遇到问题？')"), '没有浮动的「遇到问题？」按钮'); n++;
   assert.ok(/export function openFeedback/.test(fb) && /export function FeedbackHost/.test(fb), '反馈表单由外壳托管，菜单打开'); n++;
   assert.ok(fb.includes("rpc('submit_feedback', { body: v.body, page, title })"), '提交时照旧带上页面和页名'); n++;
-  assert.ok(/<button type="button" onClick=\{\(\) => openFeedback\(\)\}[^>]*title=\{t\('反馈'\)\} aria-label=\{t\('反馈'\)\}/.test(bar), '工具栏的反馈按钮有文字提示和无障碍名称'); n++;
-  assert.ok(/openFeedback\(\)\}[^>]*mobile \? 'size-11' : 'size-8'/.test(bar), '手机上也有，够 44px'); n++;
+  assert.ok(/<Button kind="quiet" size="icon" onClick=\{\(\) => openFeedback\(\)\}[^>]*title=\{t\('反馈'\)\} aria-label=\{t\('反馈'\)\}/.test(bar), '工具栏的反馈按钮有文字提示和无障碍名称'); n++;
+  assert.ok(/icon: 'size-8 max-md:size-11'/.test(readFileSync('web/src/components/ui/button.tsx', 'utf8')), '手机上也有，够 44px'); n++;
   assert.ok(!bar.includes("href === '/feedback'") && !menuPages({ perms: [] }).some(([to]) => to === '/feedback'), '头像菜单不再重复'); n++;
   assert.ok(searchPages({ perms: [] }, false, {}).some((g) => g.pages.some(([to]) => to === '/feedback')), '搜索里仍找得到「反馈」页'); n++;
   assert.ok(shell.includes('<FeedbackHost me={me} title={pageTitle} />'), '外壳挂着反馈表单'); n++;

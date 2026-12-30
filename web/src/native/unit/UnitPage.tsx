@@ -4,10 +4,9 @@
 // 手机先是目录（上面放本期阶段稿），点一行进入一页，左上返回。看内容都不弹层，只有填写和确认才弹，一次一个。
 // 数据、权限、接口调用与改版前相同。旧地址照旧能打开：now、history、biweekly → 稿子，outcome、badges → 投稿和成果，roster → 成员。
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type MutableRefObject } from 'react';
-import { ExternalLink } from 'lucide-react';
 import { useViews, rpc, type ApiGrant, type BiweeklyReport, type Achievement, type Me, type Milestone, type Project, type ProjectAllocation, type ProjectAsset, type ProjectMember, type Req, type ResearchUnit, type ResourceRequest, type Submission, type UnitExec, type UnitNameIssue } from '../../api';
 import { UnitNameBanner, UnitNameHint } from '../../unitName';
-import { day, num, today } from '../../ui';
+import { day, num, today } from '../../base';
 import { UNIT_STATUS, unitHref, type UnitTab } from '../../unitBasics';
 import { periodOf, toldOf, type Pitch, type Query, type SnapPdf, type Snapshot } from '../../iterate';
 import { SnapshotDialog } from '../../aldine';
@@ -19,18 +18,16 @@ import { go as navTo } from '../../bridge';
 import { LOCALE, t } from '../../i18n';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Button } from '@/components/ui/button';
 import { Legacy } from '@/components/legacy';
-import { Empty, Loading } from '../kit';
 import { onPost } from '../../lens';
-import { ActHost, Primary } from '../list';
-import { PageScope, SplitView, type PageInfo, type PaneItem } from '../split';
 import { articlesOf, articlesText } from '../outcome/articles';
 import { CurrentDraft, DraftPane, type DraftData, type ReviewNote } from './DraftPane';
 import { OutcomePane } from './OutcomePane';
 import { ResourcePane, type ComputeGrant } from './ResourcePane';
 import { MembersPane } from './MembersPane';
 import { BasicsPane, bindAct, type Act } from './parts';
+import { ActHost, Button, Empty, Loading, type PageInfo, PageScope, type PaneItem, SplitView } from '../kit';
+import { OpenIcon } from '../icons';
 
 type Pane = 'history' | 'outcome' | 'resource' | 'roster' | 'basics';
 // 地址里的一项落到目录的哪一项；now（不带一项的地址）在电脑上是稿子，在手机上停在目录
@@ -73,11 +70,11 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   const back = !r ? undefined : !mobile || atDir ? { label: t('研究目录'), href: researchHref('dir') } : inner?.back ?? { label: r.name, href: unitHref(r.id) };
   useToolbar({ status, title: inner?.title ?? r?.name, back,
     beside: r && !inner ? <div className="flex shrink-0 items-center gap-2 max-md:flex-col max-md:items-end">
-      {canRename && <Button type="button" variant="secondary" size="sm" className={small} onClick={() => renaming.current && setAct(renaming.current)}>{t('修改名称')}</Button>}
-      {r.aldine_main ? <Button asChild variant="secondary" size="sm" className={small}><a href={aldineProjectPath(r.aldine_main)} target="_blank" rel="noreferrer">{t('打开 Aldine')}<ExternalLink aria-hidden /></a></Button>
-        : r.can_manage_unit && r.unit_status !== 'ended' ? <Button type="button" variant="secondary" size="sm" className={small} onClick={() => setAct(bindAct(r))}>{t('绑定 Aldine')}</Button>
+      {canRename && <Button size="sm" className={small} onClick={() => renaming.current && setAct(renaming.current)}>{t('修改名称')}</Button>}
+      {r.aldine_main ? <Button asChild size="sm" className={small}><a href={aldineProjectPath(r.aldine_main)} target="_blank" rel="noreferrer">{t('打开 Aldine')}<OpenIcon aria-hidden /></a></Button>
+        : r.can_manage_unit && r.unit_status !== 'ended' ? <Button size="sm" className={small} onClick={() => setAct(bindAct(r))}>{t('绑定 Aldine')}</Button>
           : <span className="text-small whitespace-nowrap text-muted-foreground">{t('未绑定 Aldine')}</span>}</div> : undefined,
-    primary: canSubmit && !cur && (atDir || at === 'history') ? <Primary onClick={() => setSnapFor({})}>{t('交阶段稿')}</Primary> : undefined },
+    primary: canSubmit && !cur && (atDir || at === 'history') ? <Button main onClick={() => setSnapFor({})}>{t('交阶段稿')}</Button> : undefined },
     [r?.id, r?.name, r?.owner_name, r?.unit_status, canSubmit, canRename, r?.aldine_main, r?.can_manage_unit, !!cur, atDir, at, mobile, inner?.title, back?.href]);
 
   if (!data) return <Loading error={error} />;

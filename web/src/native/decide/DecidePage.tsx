@@ -5,23 +5,20 @@
 // 中心负责人看全部；财务看预算调整；其他人看自己提交的。以前的决议和中心负责人特批的记录，人人可读
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { rpc, useViews, type Me, type UnitApply } from '../../api';
-import { can, day, today } from '../../ui';
+import { can, day, today } from '../../base';
 import { go } from '../../bridge';
 import { MotionPage, catLabel, motionNo, motionStatus, type Motion } from '../../motion';
 import { yearHref } from '../../nav';
-import { Button } from '@/components/ui/button';
 import { Legacy } from '@/components/legacy';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useToolbar } from '@/app/Toolbar';
 import { bjAt } from '../../mainTask';
 import { t } from '../../i18n';
-import { Loading, notify } from '../kit';
-import { ActHost, PageSegs, Primary, type ListAct } from '../list';
-import { Blank, Btn, Facts, MenuButton, PageScope, PaneHead, SectionHead, SplitView, type Fact, type MenuAct, type PageInfo, type PaneItem, type PaneSection } from '../split';
 import { materialOf } from './material';
 import { fillJoin, joinFields, termFields } from '../people/joinPlan';
 import { FileLinks } from '../../unitFiles';
 import { ArrDecideFacts, arrMoveAct } from '../outcome/ArrPane';
+import { type Act, ActHost, Button, Empty, type Fact, Facts, Loading, type MenuAct, MenuButton, notify, type PageInfo, PageScope, PageSegs, PaneHead, type PaneItem, type PaneSection, SectionHead, SplitView } from '../kit';
 
 export interface Decision { id: string; seq: number; kind: string; kind_label: string; ref_id: string; ref_year: number | null; title: string; body: string; proposer_name: string | null; mine: boolean;
   status: 'open' | 'approved' | 'returned' | 'withdrawn'; note: string | null; decided_by_name: string | null; decided_at: string | null; created_at: string;
@@ -59,12 +56,12 @@ export const effectOf = (d: { kind?: string; title: string; needs_talk?: boolean
 // 录用：同意时可以一并填编内非编、是不是访问、来了以后怎么参加；空着的不改送审时已填的
 const hiring = (d: { kind?: string; ref_id?: string }) => d.kind === 'admission' && !!d.ref_id;
 // 同意、退回：首页的待办和这一页共用
-export const decideActs = (d: { id: string; title: string; kind?: string; needs_talk?: boolean; ref_id?: string }): ListAct[] => [
+export const decideActs = (d: { id: string; title: string; kind?: string; needs_talk?: boolean; ref_id?: string }): Act[] => [
   { title: t('同意：{0}', { 0: d.title }), submitLabel: t('同意'), hint: hiring(d) ? `${effectOf(d)}${t('送审时填过的可以空着。')}` : effectOf(d), fields: [{ name: 'note', label: t('说明'), type: 'area', required: false }, ...(hiring(d) ? [...termFields(), ...joinFields()] : [])],
     run: async (v) => { if (hiring(d)) await fillJoin(d.ref_id!, Object.fromEntries(Object.entries(v).filter(([, x]) => x))); return rpc('decide_center', { id: d.id, accept: true, note: v.note || null }); } },
   { title: t('退回：{0}', { 0: d.title }), submitLabel: t('退回'), fields: [{ name: 'note', label: t('理由（提交人看得到）'), type: 'area' }], run: (v) => rpc('decide_center', { id: d.id, accept: false, note: v.note }) }];
 
-const talkAct = (d: Decision): ListAct => ({ title: t('登记 1v1'), submitLabel: t('登记'), hint: t('退组前和本人谈一次。纪要只有你和本人看得到。'),
+const talkAct = (d: Decision): Act => ({ title: t('登记 1v1'), submitLabel: t('登记'), hint: t('退组前和本人谈一次。纪要只有你和本人看得到。'),
   fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'note', label: t('纪要'), type: 'area', required: false }],
   run: (v) => rpc('log_center_talk', { id: d.id, on: v.on, note: v.note || null }) });
 
@@ -80,7 +77,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     persons: { id: string; name: string; rank_label: string }[]; st: { id: string; code: string; name: string; layer: string }[]; tiers: { id: string; year: number; name: string; amount: string; slots: number }[]; cards: { id: string; card_no: string; name: string; status: string }[]; funds: { id: string; name: string; status: string }[] }>({
     d: ['center_decision'], ms: ['council_motion'], sp: ['special_approval'], fc: ['fixed_change'], info: ['council_info'], targets: ['council_targets'], persons: ['council_people'], st: ['special_targets'], tiers: ['budget_tier'], cards: ['card_pick'], funds: ['fund_project'] });
   const mobile = useIsMobile();
-  const [act, setAct] = useState<{ a: ListAct; next?: boolean } | null>(null);   // next：办完这一件，选中下一件
+  const [act, setAct] = useState<{ a: Act; next?: boolean } | null>(null);   // next：办完这一件，选中下一件
   const [page, setPage] = useState<PageInfo | null>(null);
   useEffect(() => { window.scrollTo(0, 0); }, [arg]);
   const [a0 = '', a1 = ''] = arg.split('/');
@@ -104,7 +101,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   // 财务核对：写明经费来源，通过后才到中心负责人
   const sources: [string, string][] = [...(data?.cards ?? []).filter((c) => c.status === 'active').map((c): [string, string] => { const s = t('经费卡 {0}', { 0: `${c.card_no} ${c.name}` }); return [s, s]; }),
     ...(data?.funds ?? []).filter((f) => f.status === 'active').map((f): [string, string] => { const s = t('项目 {0}', { 0: f.name }); return [s, s]; })];
-  const checkActs = (x: Decision): ListAct[] => [
+  const checkActs = (x: Decision): Act[] => [
     { title: t('核对通过：{0}', { 0: x.title }), submitLabel: t('核对通过'), hint: t('写明这笔钱从哪里出，通过后送中心负责人决定。'),
       fields: [sources.length ? { name: 's', label: t('经费来源'), options: sources } : { name: 's', label: t('经费来源（经费卡或项目）') }, { name: 'n', label: t('说明'), type: 'area', required: false }],
       run: (v) => rpc('check_fixed_change', { id: x.ref_id, ok: true, source: v.s, note: v.n || null }) },
@@ -113,10 +110,10 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const pair = !cur ? undefined : cur.can_check ? checkActs(cur) : cur.can_decide && cur.status === 'open' ? [cur.needs_talk && !cur.talk_on ? talkAct(cur) : decideActs(cur)[0], decideActs(cur)[1]] : undefined;
   const talk = !!cur && !cur.can_check && cur.needs_talk && !cur.talk_on;
   const buttons = pair && <div className="flex items-center gap-2">
-    <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
-    {cur?.kind === 'arr_register' && <Button type="button" variant="secondary" className="glass h-8 rounded-full px-4" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('建议换会')}</Button>}
-    <Primary onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Primary></div>;
-  const form = (a: ListAct) => setAct({ a });
+    <Button className="glass" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
+    {cur?.kind === 'arr_register' && <Button className="glass" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('建议换会')}</Button>}
+    <Button main onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Button></div>;
+  const form = (a: Act) => setAct({ a });
   const specialActs = (): MenuAct[] => {
   if (!data) return [];
   const topics = data.st.filter((x) => x.layer === 'big').sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}`]);
@@ -136,7 +133,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const inside = mobile && !atList;
   useToolbar({ title: inside ? page?.title : undefined, back: inside ? { label: t('决定'), href: listHref } : undefined,
     status: !data ? undefined : inside ? (cur ? [cur.kind_label, wait(cur)].join(' · ') : sp ? t('特批') : t('历史决议')) : director ? (todo.length ? t('{0} 项待决定', { 0: todo.length }) : t('没有待决定的事项')) : checks.length ? t('{0} 项待核对', { 0: checks.length }) : undefined,
-    primary: buttons ?? (seg === 'special' && director && data && !inside ? <MenuButton primary label={t('特批')} acts={specialActs()} /> : undefined) },
+    primary: buttons ?? (seg === 'special' && director && data && !inside ? <MenuButton main label={t('特批')} acts={specialActs()} /> : undefined) },
   [data, arg, mobile, atList, page?.title, cur?.id, cur?.talk_on]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <Loading error={error} rows={5} />;
 
@@ -195,13 +192,13 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     <SplitView items={[]} sections={sections} value={atList ? null : cur?.id ?? sp?.id ?? mo?.id ?? ''} label={t('决定')}>
       {cur ? <>
         <PaneHead title={cur.title} back={back} /><Facts rows={facts(cur)} />{cur.kind === 'arr_register' && <ArrDecideFacts id={cur.ref_id} />}{cur.kind === 'unit' && <UnitDecideFiles id={cur.ref_id} />}
-        <SectionHead>{t('材料')}</SectionHead><p className="rounded-xl bg-card px-4 py-3.5 text-body leading-relaxed break-words whitespace-pre-wrap ring-1 ring-[var(--zz-sep)]">{materialOf(cur)}</p>
+        <SectionHead>{t('材料')}</SectionHead><p className="rounded-xl bg-card px-4 py-4 text-body leading-relaxed break-words whitespace-pre-wrap ring-1 ring-sep">{materialOf(cur)}</p>
       </> : sp ? <>
         <PaneHead title={spTitle(sp)} back={back} />
         <Facts rows={[[t('类别'), sp.kind === 'tier' ? t('课题档次') : t('双周表登记')], [sp.kind === 'tier' ? t('课题') : t('研究单元'), `${sp.project_code} ${sp.project_name}`], [t('负责人'), sp.owner_name], [t('年度'), sp.year], [t('档次'), sp.tier_name && [sp.tier_name, sp.tier_amount && money(sp.tier_amount)].filter(Boolean).join(' · ')],
           [t('期'), sp.period && t('{0} 起', { 0: day(sp.period) })], [t('特批人'), sp.approved_by_name], [t('日期'), day(sp.approved_at)], [t('理由'), sp.reason]]} />
       </> : mo ? <><PaneHead title={mo.title} back={back} /><Legacy><MotionPage id={mo.id} me={me} inline /></Legacy></>
-        : <Blank action={id ? <Btn href={listHref}>{t('回到列表')}</Btn> : seg === 'history' ? undefined : <Btn href={seg === 'done' ? '#/decide' : '#/decide/history'}>{seg === 'done' ? t('看待决定的') : t('看历史决议')}</Btn>}>{none}</Blank>}
+        : <Empty action={id ? <Button href={listHref}>{t('回到列表')}</Button> : seg === 'history' ? undefined : <Button href={seg === 'done' ? '#/decide' : '#/decide/history'}>{seg === 'done' ? t('看待决定的') : t('看历史决议')}</Button>}>{none}</Empty>}
     </SplitView></div>
     <ActHost act={act?.a ?? null} onClose={() => setAct(null)} onDone={after} />
   </PageScope>;

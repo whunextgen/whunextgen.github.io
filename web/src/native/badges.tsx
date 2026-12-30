@@ -215,5 +215,5 @@ export const unitBiProps = (b: Pick<UnitBadge, 'ch' | 'tier' | 'rings' | 'n' | '
 /** 姓名旁的佩戴称号（小字）。没有称号的不显示 */
 export function WornTitle({ title, className }: { title?: PersonTitle | null; className?: string }) {
   if (!title) return null;
-  return <small className={`ml-1 text-[11px] font-normal text-brand ${className ?? ''}`}>{titleLabel(title.name, title.tier)}</small>;
+  return <small className={`ml-1 text-small font-normal text-brand ${className ?? ''}`}>{titleLabel(title.name, title.tier)}</small>;
 }

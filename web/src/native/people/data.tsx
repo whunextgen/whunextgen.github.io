@@ -4,15 +4,15 @@
 // 学校身份、参与方式、聘期、级别、归属、岗位各带起止日期（0725、0726）：现在是什么随名单和 person_card 一起给，每一段读 person_span，换一段和更正见 personActs。
 import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleMinus, CircleSlash, Hourglass, LogOut, MessagesSquare } from 'lucide-react';
-import { cn } from 'cn';
-import { queryClient, rpc, viewQuery } from '../../api';
+import { Circle, CircleAlert, CircleDashed, CircleSlash, Hourglass, LogOut, MessagesSquare } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { viewQuery } from '../../api';
 import { readQuery } from './reads';
-import { day } from '../../ui';
+import { day } from '../../base';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { Field } from '../kit';
+import { type Field, SelectBox } from '../kit';
+import { OffIcon, OkIcon, TodoIcon } from '../icons';
 
 export type Scope = 'all' | 'self' | 'none';
 export interface InUnit { id: string; code: string; name: string; topic: string | null; topic_id?: string | null; owner: boolean; member: boolean; joined_on: string | null; holding: number }
@@ -140,11 +140,11 @@ export const hit = (q: string, ...xs: (string | null | undefined)[]) => xs.some(
 
 // 状态：图形加文字，不靠颜色分
 type Icon = typeof Circle;
-const P_ICON: Record<string, Icon> = { pending: CircleAlert, ignored: CircleSlash, onboarding: CircleDashed, active: CircleDot, offroll: Circle, left: CircleMinus, leaving: LogOut };
-const C_ICON: Record<string, Icon> = { new: Circle, interview: MessagesSquare, deciding: Hourglass, hired: CircleCheck, reject: CircleSlash, withdrawn: CircleMinus };
+const P_ICON: Record<string, Icon> = { pending: CircleAlert, ignored: CircleSlash, onboarding: CircleDashed, active: TodoIcon, offroll: Circle, left: OffIcon, leaving: LogOut };
+const C_ICON: Record<string, Icon> = { new: Circle, interview: MessagesSquare, deciding: Hourglass, hired: OkIcon, reject: CircleSlash, withdrawn: OffIcon };
 export function Mark({ kind, status, children, className }: { kind: 'person' | 'candidate'; status: string; children: ReactNode; className?: string }) {
   const I = (kind === 'person' ? P_ICON : C_ICON)[status] ?? Circle;
-  return <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', className)}><I aria-hidden className="size-3.5 shrink-0" />{children}</span>;
+  return <span className={cn('inline-flex items-center gap-2 whitespace-nowrap', className)}><I aria-hidden className="size-4 shrink-0" />{children}</span>;
 }
 export const PersonMark = ({ p }: { p: Pick<PersonRow, 'status' | 'status_label' | 'leaving' | 'away_since'> }) => (p.leaving
   ? <Mark kind="person" status="leaving">{t('离开办理中')}</Mark>
@@ -168,7 +168,5 @@ export const candBody = (id: string | null, v: Record<string, string>) => ({ id,
 
 // 表格上方的一个下拉筛选
 export function Pick1({ label, all, value, onChange, options }: { label: string; all: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
-  return <Select value={value || 'all'} onValueChange={(v) => onChange(v === 'all' ? '' : v)}>
-    <SelectTrigger aria-label={label} className="h-8 w-auto shrink-0 gap-1"><SelectValue /></SelectTrigger>
-    <SelectContent><SelectItem value="all">{all}</SelectItem>{options.map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select>;
+  return <SelectBox fill label={label} value={value} onChange={onChange} blank={all} options={options} className="w-auto shrink-0" />;
 }

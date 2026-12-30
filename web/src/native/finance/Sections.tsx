@@ -7,7 +7,8 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { go } from '../../bridge';
 import { StackTables } from '../stack';
-import { ListRow, ObjTitle, Split } from './kit';
+import { ListRow } from '../kit';
+import { ObjTitle, Split } from './kit';
 
 interface Sec { key: string; sub: string; el: HTMLElement }
 const cards = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('section.card')].filter((x) => !x.parentElement!.closest('section.card') && x.querySelector('h3'));
@@ -48,8 +49,8 @@ export function Sections({ children, back, label, first = [], list: top }: { chi
     root.querySelectorAll<HTMLElement>('.tiles, .lede, .tabs').forEach((el) => { if (!el.closest('section.card')) el.style.display = lead || (!mobile && !own && el.classList.contains('tabs')) ? '' : 'none'; });
   });
   useEffect(() => { window.scrollTo(0, 0); }, [cur]);
-  const nav = <>{top}<nav aria-label={label} className={mobile ? 'overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]' : 'space-y-0.5'}>
-    {items.map((x) => <ListRow key={x.key} title={x.key} sub={x.sub} selected={x.key === cur} href={href(x.key)} />)}</nav></>;
+  const nav = <>{top}<nav aria-label={label} className={mobile ? 'overflow-hidden rounded-xl bg-card ring-1 ring-sep' : 'space-y-1'}>
+    {items.map((x) => <ListRow nav key={x.key} title={x.key} sub={x.sub} selected={x.key === cur} href={href(x.key)} />)}</nav></>;
   const body = <div ref={box} onClickCapture={() => { clicked.current = Date.now(); }} className={own ? 'hidden' : 'zz-sections'}><Legacy className="in-tab"><StackTables>{children}</StackTables></Legacy></div>;
   // 组件只挂一次：手机上目录和内容在同一棵树里，换的只是显示
   return (

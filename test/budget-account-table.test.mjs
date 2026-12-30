@@ -36,7 +36,8 @@ function load(file) {
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
-    if (!m.startsWith('.')) return wreq(m);
+    if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
     if (!hit || /\.css$/.test(hit)) return {};

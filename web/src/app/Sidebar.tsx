@@ -3,7 +3,7 @@
 // 宽屏常开；iPad 宽度（768–1099）默认收起，工具栏左端的按钮或 ⌘B 展开；手机上从左侧滑出。
 import { useEffect, type ComponentType } from 'react';
 import { Award, Bot, Coins, FlaskConical, Home, Layers, Target, UsersRound, UserRound } from 'lucide-react';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { t } from '../i18n';
 import type { SideItem, SideKey } from '../nav';
 import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, useSidebar } from '@/components/ui/sidebar';
@@ -23,16 +23,16 @@ export function AppSidebar({ items, owner, mine, mineOn, siteName, pageKey, fina
   const top = mineOn ? null : owner.top;
   return (
     <Sidebar variant="floating" className="zz-side">
-      <SidebarHeader className="px-3 pt-3.5 pb-1">
-        <a href="/" className="flex items-center gap-2 rounded-md px-1 text-[15px] font-bold">
-          <span className="flex size-[26px] shrink-0 items-center justify-center rounded-[7px] bg-brand text-white">{mark}</span>
+      <SidebarHeader className="px-3 pt-4 pb-1">
+        <a href="/" className="flex items-center gap-2 rounded-md px-1 text-body font-bold">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand text-white">{mark}</span>
           <span className="truncate">{siteName && siteName !== '正则' ? siteName : t('正则')}</span>
         </a>
       </SidebarHeader>
       <SidebarContent className="gap-0 px-1">
         <nav aria-label={t('导航')}>
           <SidebarGroup className="py-1">
-            <SidebarMenu className="gap-0.5">
+            <SidebarMenu className="gap-1">
               {items.map((it) => {
                 const Icon = SIDE_ICON[it.key];
                 const on = top === it.key;
@@ -64,8 +64,8 @@ export function AppSidebar({ items, owner, mine, mineOn, siteName, pageKey, fina
           </SidebarGroup>
           {mine.length > 0 && (
             <SidebarGroup className="py-1">
-              <SidebarGroupLabel className="h-7 text-small font-semibold text-[var(--zz-label-3)]">{t('我的')}</SidebarGroupLabel>
-              <SidebarMenu className="gap-0.5">
+              <SidebarGroupLabel className="h-7 text-small font-semibold text-label-3">{t('我的')}</SidebarGroupLabel>
+              <SidebarMenu className="gap-1">
                 {mine.map((m) => {
                   const cur = mineOn === m.href;
                   const Icon = m.kind === 'topic' ? Layers : Target;

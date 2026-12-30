@@ -1,13 +1,13 @@
 // 单据页里接着办：办完一张给「下一张等你办的」，上下键或按钮翻上一张、下一张，不用退回列表。
 // 先后照刚才那张列表；直接打开的（通知、收藏）没有列表，只给「下一张等你办的」
 import { useEffect } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useViews, type Me, type Req } from '../../api';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
-import { Button } from '@/components/ui/button';
 import { warmFinance } from '../finance/warm';
 import { queue, rowDo } from './acts';
+import { Button } from '../kit';
+import { DownIcon, UpIcon } from '../icons';
 
 const NEXT = t('下一张等你办的');
 let arrived = '';
@@ -58,7 +58,7 @@ export function Turn({ id }: { id: string }) {
   if (i < 0 || queue.ids.length < 2) return null;
   const cls = 'size-8 rounded-full p-0 max-md:size-11';
   return <span className="inline-flex items-center gap-1" role="group" aria-label={t('翻单据')}>
-    <Button type="button" variant="secondary" className={cls} aria-label={t('上一张')} title={t('上一张（上键）')} disabled={!up} onClick={() => turnTo(up)}><ChevronUp aria-hidden className="size-4" /></Button>
+    <Button className={cls} aria-label={t('上一张')} title={t('上一张（上键）')} disabled={!up} onClick={() => turnTo(up)}><UpIcon aria-hidden className="size-4" /></Button>
     <span className="min-w-14 text-center text-small text-muted-foreground tabular-nums">{i + 1} / {queue.ids.length}</span>
-    <Button type="button" variant="secondary" className={cls} aria-label={t('下一张')} title={t('下一张（下键）')} disabled={!down} onClick={() => turnTo(down)}><ChevronDown aria-hidden className="size-4" /></Button></span>;
+    <Button className={cls} aria-label={t('下一张')} title={t('下一张（下键）')} disabled={!down} onClick={() => turnTo(down)}><DownIcon aria-hidden className="size-4" /></Button></span>;
 }

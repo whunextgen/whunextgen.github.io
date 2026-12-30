@@ -3,18 +3,13 @@ import { useState, type ReactNode } from 'react';
 import { useRoute } from '@/app/Shell';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
-import { Button } from '@/components/ui/button';
 import { rpc, useViews, type Me, type RuleParam, type TaskType } from '../../api';
-import { can, type Field } from '../../ui';
+import { can, type Field } from '../../base';
 import { t } from '../../i18n';
 import { DailyCardAdmin } from '../../pages/System';
-import { ActDialog, Loading } from '../kit';
-import { Group, GroupRow } from '../group';
-import { Btn, Blank } from '../split';
-import { DataTable } from '../table';
-import { ListGroup, ListRow, ObjTitle, PrimaryBtn, Split, useFinBar, useKeep } from '../finance/kit';
-import { ObjPage, Wide } from '../bits';
 import { StackTables } from '../stack';
+import { ActDialog, Button, DataTable, Empty, Group, GroupRow, Loading, NavGroup, Page, ListRow, SearchBox } from '../kit';
+import { ObjPage, ObjTitle, Split, useFinBar, useKeep } from '../finance/kit';
 
 const show = (p: RuleParam) => {
   if (p.kind === 'bool') return p.value === true ? t('开') : t('关');
@@ -29,8 +24,8 @@ const lines = (v: string) => v.split('\n').map((x) => x.trim()).filter(Boolean);
 
 // 一项设置：名字、说明、现在的值，能改的右边有按钮
 const Line = ({ title, sub, value, onEdit }: { title: string; sub?: ReactNode; value: ReactNode; onEdit?: () => void }) => (
-  <GroupRow className="gap-4 py-3"><span className="min-w-0 flex-1"><span className="block">{title}</span>{sub && <span className="mt-0.5 block text-small text-muted-foreground">{sub}</span>}</span>
-    <span className="shrink-0 text-right font-medium tabular-nums">{value}</span>{onEdit && <Btn onClick={onEdit}>{t('修改')}</Btn>}</GroupRow>
+  <GroupRow className="gap-4 py-3"><span className="min-w-0 flex-1"><span className="block">{title}</span>{sub && <span className="mt-1 block text-small text-muted-foreground">{sub}</span>}</span>
+    <span className="shrink-0 text-right font-medium tabular-nums">{value}</span>{onEdit && <Button onClick={onEdit}>{t('修改')}</Button>}</GroupRow>
 );
 const TYPES = 'types', CARD = 'card';
 
@@ -39,7 +34,7 @@ export function NativeParams({ me }: { me: Me }) {
   const [act, setAct] = useState<{ title: string; hint?: string; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> } | null>(null);
   const edit = can(me, 'rule.param');
   const mobile = useIsMobile(), want = new URLSearchParams(useRoute().split('?')[1] ?? '').get('s');
-  useFinBar({ status: edit ? t('改动留审计记录') : t('由中心负责人调整'), primary: edit && data && want === TYPES ? <PrimaryBtn onClick={() => editType()}>{t('新增任务类型')}</PrimaryBtn> : undefined }, [edit, want, !!data]);
+  useFinBar({ status: edit ? t('改动留审计记录') : t('由中心负责人调整'), primary: edit && data && want === TYPES ? <Button main onClick={() => editType()}>{t('新增任务类型')}</Button> : undefined }, [edit, want, !!data]);
   if (!data) return <Loading error={error} />;
   const params = [...data.params].sort((a, b) => a.sort - b.sort), groups = [...new Set(params.map((p) => p.grp))];
   const editParam = (p: RuleParam) => setAct({ title: t('修改：{0}', { 0: p.label }), hint: p.note ?? undefined,
@@ -58,7 +53,7 @@ export function NativeParams({ me }: { me: Me }) {
   const cur = items.find(([k]) => k === want) ?? (mobile ? undefined : items[0]), back = { label: t('规则参数'), href: '#/admin/params' };
   return (
     <>
-      <Split slim open={!!cur} list={<ListGroup>{items.map(([k, l, n]) => <ListRow key={k} title={l} value={n} selected={k === cur?.[0]} href={`#/admin/params?s=${encodeURIComponent(k)}`} />)}</ListGroup>}
+      <Split slim open={!!cur} list={<NavGroup>{items.map(([k, l, n]) => <ListRow nav key={k} title={l} value={n} selected={k === cur?.[0]} href={`#/admin/params?s=${encodeURIComponent(k)}`} />)}</NavGroup>}
         detail={cur && <><ObjTitle title={cur[1]} back={back} />
           {cur[0] === CARD ? <Legacy className="in-tab"><StackTables><DailyCardAdmin me={me} /></StackTables></Legacy>
             : <Group>{cur[0] === TYPES ? [...data.types].sort((a, b) => a.sort - b.sort).map((x) => <Line key={x.code} title={x.label} sub={[x.need_claim && t('要领取'), x.need_accept && t('要验收')].filter(Boolean).join(' · ')} value={Number(x.coin) ? t('{0} 名义币', { 0: Number(x.coin) }) : ''} onEdit={edit ? () => editType(x) : undefined} />)
@@ -93,24 +88,23 @@ export function NativeAudit({ me }: { me: Me }) {
   const { data, error } = useViews<{ rows: AuditRow[] }>({ rows: ['audit_log', filters] }, JSON.stringify(filters));
   const n = data?.rows.length ?? 0;
   useFinBar({ status: data ? t('{0} 条', { 0: n }) : undefined }, [!!data, n]);
-  if (!can(me, 'audit.read')) return <Blank action={<Btn href="#/admin">{t('回设置')}</Btn>}>{t('审计日志由中心负责人查看。')}</Blank>;
-  const pick = 'h-9 min-w-0 flex-1 rounded-xl bg-[var(--zz-fill)] px-3 text-sub outline-none max-md:h-11';
+  if (!can(me, 'audit.read')) return <Empty action={<Button href="#/admin">{t('回设置')}</Button>}>{t('审计日志由中心负责人查看。')}</Empty>;
   const rows = (data?.rows ?? []).slice(page * PAGE, (page + 1) * PAGE), pages = Math.max(1, Math.ceil(n / PAGE));
   const one = want ? data?.rows.find((r) => String(r.id) === want) : undefined;
   if (one) return <ObjPage title={`${ACTION[one.action] ?? one.action} · ${one.entity}`} back={{ label: t('审计'), href: '#/admin/audit' }} facts={[[t('时间'), at(one.at)], [t('谁'), one.actor_name ?? t('正则')], [t('经由'), one.via ?? t('网页')], [t('对象编号'), one.entity_id], ...fieldsOf(one.detail)]} acts={[]} />;
   return (
-    <Wide>
+    <Page wide inner>
       <div className="mb-3 flex gap-2">
-        <input type="search" className={pick} value={entity} onChange={(e) => { setEntity(e.target.value); setPage(0); }} placeholder={t('表名')} aria-label={t('表名')} />
-        <input type="search" className={pick} value={obj} onChange={(e) => { setObj(e.target.value); setPage(0); }} placeholder={t('对象编号')} aria-label={t('对象编号')} />
+        <SearchBox className="flex-1" value={entity} onChange={(v) => { setEntity(v); setPage(0); }} label={t('表名')} />
+        <SearchBox className="flex-1" value={obj} onChange={(v) => { setObj(v); setPage(0); }} label={t('对象编号')} />
       </div>
-      {!data ? <Loading error={error} /> : rows.length === 0 ? <Blank>{t('没有记录。')}</Blank> : <DataTable label={t('审计')} rows={rows} id={(r) => String(r.id)} href={(r) => `#/admin/audit?x=${r.id}`} cols={[
+      {!data ? <Loading error={error} /> : rows.length === 0 ? <Empty>{t('没有记录。')}</Empty> : <DataTable label={t('审计')} rows={rows} id={(r) => String(r.id)} href={(r) => `#/admin/audit?x=${r.id}`} cols={[
         { key: 'who', label: t('谁'), main: true, cell: (r) => r.actor_name ?? t('正则'), sort: (r) => r.actor_name }, { key: 'act', label: t('动作'), cell: (r) => ACTION[r.action] ?? r.action, sort: (r) => r.action },
         { key: 'ent', label: t('表名'), cell: (r) => r.entity, sort: (r) => r.entity }, { key: 'via', label: t('经由'), wide: true, cell: (r) => r.via ?? t('网页'), sort: (r) => r.via }, { key: 'at', label: t('时间'), right: true, cell: (r) => at(r.at), sort: (r) => r.at },
       ]} phone={(r) => ({ title: `${r.actor_name ?? t('正则')} · ${ACTION[r.action] ?? r.action}`, sub: `${r.entity} · ${at(r.at)}` })} />}
       {pages > 1 && <div className="mt-3 flex items-center justify-center gap-3 text-sub text-muted-foreground tabular-nums">
-        <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('上一页')}</Button>{page + 1} / {pages}
-        <Button variant="secondary" size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t('下一页')}</Button></div>}
-    </Wide>
+        <Button size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('上一页')}</Button>{page + 1} / {pages}
+        <Button size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t('下一页')}</Button></div>}
+    </Page>
   );
 }

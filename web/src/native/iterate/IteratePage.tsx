@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Legacy } from '@/components/legacy';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { personLabel, rpc, useViews, type Me, type PeoplePick, type PersonPick, type Project, type ProjectMember, type ProjectTag } from '../../api';
-import { can, day, today, type Field } from '../../ui';
+import { can, day, today, type Field } from '../../base';
 import { go } from '../../bridge';
 import { onPost } from '../../lens';
 import { t } from '../../i18n';
@@ -16,13 +16,8 @@ import { SnapshotDialog } from '../../aldine';
 import { type Meeting } from '../../live';
 import { DirectorGrant, LectureSeries, SessionList } from '../../schedule';
 import { act as actName, word } from '../../terms-ui';
-import { Loading, Segmented, notify } from '../kit';
-import { FormSheet } from '../controls';
-import { Group } from '../group';
-import { ActHost, NavRow } from '../list';
-import { DataTable } from '../table';
-import { Blank, Btn, Facts, MenuButton, PaneHead, SectionHead, type MenuAct } from '../split';
-import { ActRow, DirPage, Main, Mini, type DirGroup } from '../dir';
+import { ActHost, Button, DataTable, Empty, Facts, FormSheet, Group, Loading, type MenuAct, MenuButton, notify, PaneHead, ListRow, SectionHead, Segmented } from '../kit';
+import { type DirGroup, DirPage } from '../dir';
 
 interface Act { title: string; hint?: string; label: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
 interface LectureAsk { id: string; held_on: string; title: string | null; can_record: boolean; questions: number }
@@ -130,12 +125,12 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
 
   // 这一页的主操作：研究单元是交阶段稿，报告是接收或记质疑，研讨会是进现场或提交报告申请
   const mine = !!unit && myUnits.includes(unit) && unit.unit_status === 'active';
-  const primary = pitch ? (pitch.can_run && pitch.status === 'pending' ? <Main onClick={() => setAct(accept(pitch))}>{t('接收')}</Main> : pitch.can_run && (pitch.status === 'accepted' || late(pitch)) ? <Main onClick={() => setAct(queryAct(pitch))}>{late(pitch) ? t('补记质疑') : t('记入质疑')}</Main> : undefined)
-    : ask ? (ask.can_record ? <Main onClick={() => setAct(recordAsk(ask))}>{t('记入提问')}</Main> : undefined)
-    : unit ? (mine && !snapOf(unit) ? <Main onClick={() => submit(unit)}>{t('交阶段稿')}</Main> : undefined)
-    : sem ? (om ? <Main onClick={() => go(`#/live/${om.id}`)}>{t('进入现场')}</Main> : ao ? <Main onClick={() => go(ao.url)}>{word('pitchSubmit')}</Main> : undefined)
-    : on === null && todo.length > 0 ? <Main onClick={() => submit()}>{t('交阶段稿')}</Main>
-    : on === 'attend' && canAttend.lecture && !data.meetings.some((x) => x.open && x.kind === 'lecture') ? <Main onClick={() => startMeeting('lecture')}>{t('开讲座签到')}</Main> : undefined;
+  const primary = pitch ? (pitch.can_run && pitch.status === 'pending' ? <Button main onClick={() => setAct(accept(pitch))}>{t('接收')}</Button> : pitch.can_run && (pitch.status === 'accepted' || late(pitch)) ? <Button main onClick={() => setAct(queryAct(pitch))}>{late(pitch) ? t('补记质疑') : t('记入质疑')}</Button> : undefined)
+    : ask ? (ask.can_record ? <Button main onClick={() => setAct(recordAsk(ask))}>{t('记入提问')}</Button> : undefined)
+    : unit ? (mine && !snapOf(unit) ? <Button main onClick={() => submit(unit)}>{t('交阶段稿')}</Button> : undefined)
+    : sem ? (om ? <Button main onClick={() => go(`#/live/${om.id}`)}>{t('进入现场')}</Button> : ao ? <Button main onClick={() => go(ao.url)}>{word('pitchSubmit')}</Button> : undefined)
+    : on === null && todo.length > 0 ? <Button main onClick={() => submit()}>{t('交阶段稿')}</Button>
+    : on === 'attend' && canAttend.lecture && !data.meetings.some((x) => x.open && x.kind === 'lecture') ? <Button main onClick={() => startMeeting('lecture')}>{t('开讲座签到')}</Button> : undefined;
 
   // ---------- 研究单元 ----------
   const unitPane = (u: Project) => {
@@ -143,14 +138,14 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     if (s?.can_edit && !s.in_meeting) menu.push({ label: actName('edit', 'snapshot'), onClick: () => setSnapFor({ u, s }) });
     if (s && canWithdraw(s)) menu.push({ label: actName('withdraw', 'snapshot'), onClick: () => setAct(withdrawAct(s, u.name)) });
     return <div>
-      <PaneHead title={u.name} sub={u.code} actions={<>{s?.can_edit && <Btn onClick={() => setAct(pitchAct(s))}>{word('pitchSubmit')}</Btn>}{menu.length > 0 && <MenuButton label={t('改稿')} acts={menu} />}<Btn href={unitHref(u.id)}>{t('打开研究单元')}</Btn></>} />
+      <PaneHead title={u.name} sub={u.code} actions={<>{s?.can_edit && <Button onClick={() => setAct(pitchAct(s))}>{word('pitchSubmit')}</Button>}{menu.length > 0 && <MenuButton label={t('改稿')} acts={menu} />}<Button href={unitHref(u.id)}>{t('打开研究单元')}</Button></>} />
       <SectionHead note={t('{0} 至 {1}', { 0: per.slice(5), 1: end(per).slice(5) })}>{t('本期阶段稿')}</SectionHead>
-      {!s ? <Blank>{t('本期还没有交。')}</Blank> : <>
-        <Group><NavRow strong title={t('第 {seq} 次阶段稿', { seq: s.seq })} sub={s.note ?? undefined} value={day(s.submitted_at)} href={`#/snapshot/${s.id}`} /></Group>
+      {!s ? <Empty>{t('本期还没有交。')}</Empty> : <>
+        <Group><ListRow strong title={t('第 {seq} 次阶段稿', { seq: s.seq })} sub={s.note ?? undefined} value={day(s.submitted_at)} href={`#/snapshot/${s.id}`} /></Group>
         <Facts className="mt-3" rows={[[t('有改动的'), s.authors.map((a) => a.name).join(t('、'))], [t('改稿'), s.can_edit && s.in_meeting && IN_MEETING]]} /></>}
-      {ps.length > 0 && <><SectionHead>{t('报告申请')}</SectionHead><Group>{ps.map((x) => <NavRow key={x.id} title={x.seminar_name} sub={sessionOf(x) || undefined} value={PITCH[x.status][1]} href={href(`p-${x.id}`)} />)}</Group></>}
-      {qs.length > 0 && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('质疑')}</SectionHead><Group>{qs.map((q) => <NavRow key={q.id} title={q.body} sub={[q.axis_label, q.raised_by_name].filter(Boolean).join(' · ')} value={day(q.recorded_at)} href={`#/query/${q.id}`} />)}</Group></>}
-      {before.length > 0 && <><SectionHead actions={<Btn href={unitHref(u.id, 'history')}>{t('看全部')}</Btn>}>{t('以前的阶段稿')}</SectionHead><Group>{before.map((x) => <NavRow key={x.id} title={x.title || t('第 {seq} 次阶段稿', { seq: x.seq })} sub={x.note ?? undefined} value={day(x.submitted_at)} href={`#/snapshot/${x.id}`} />)}</Group></>}
+      {ps.length > 0 && <><SectionHead>{t('报告申请')}</SectionHead><Group>{ps.map((x) => <ListRow key={x.id} title={x.seminar_name} sub={sessionOf(x) || undefined} value={PITCH[x.status][1]} href={href(`p-${x.id}`)} />)}</Group></>}
+      {qs.length > 0 && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('质疑')}</SectionHead><Group>{qs.map((q) => <ListRow key={q.id} title={q.body} sub={[q.axis_label, q.raised_by_name].filter(Boolean).join(' · ')} value={day(q.recorded_at)} href={`#/query/${q.id}`} />)}</Group></>}
+      {before.length > 0 && <><SectionHead actions={<Button href={unitHref(u.id, 'history')}>{t('看全部')}</Button>}>{t('以前的阶段稿')}</SectionHead><Group>{before.map((x) => <ListRow key={x.id} title={x.title || t('第 {seq} 次阶段稿', { seq: x.seq })} sub={x.note ?? undefined} value={day(x.submitted_at)} href={`#/snapshot/${x.id}`} />)}</Group></>}
     </div>;
   };
 
@@ -163,10 +158,10 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     if (s.can_set) menu.push({ label: t('指定组织者'), onClick: () => setAct({ title: t('指定组织者：{name}', { name: s.name }), label: t('保存'), hint: t('至少两位，由 Researcher、Rising Star 和 PI 担任。还没登录过正则的也可以设，本人登录后收到通知。'),
       fields: [{ name: 'users', label: t('组织者（至少两位）'), type: 'multi', options: organizerPick, value: (s.organizers ?? []).map((o) => o.person_id).join(',') }], run: (v) => rpc('set_seminar_organizers', { seminar: s.code, persons: ids(v.users) }) }) });
     return <div>
-      <PaneHead title={s.name} sub={t('组织者 {0}', { 0: s.organizer_name ?? t('尚未指定') })} actions={<><Btn href={`#/seminar/${s.code}`}>{t('主页')}</Btn>{s.mine && !om && <Btn onClick={() => startMeeting('seminar', s.code)}>{t('开会')}</Btn>}{menu.length > 0 && <MenuButton label={t('设置')} acts={menu} />}</>} />
+      <PaneHead title={s.name} sub={t('组织者 {0}', { 0: s.organizer_name ?? t('尚未指定') })} actions={<><Button href={`#/seminar/${s.code}`}>{t('主页')}</Button>{s.mine && !om && <Button onClick={() => startMeeting('seminar', s.code)}>{t('开会')}</Button>}{menu.length > 0 && <MenuButton label={t('设置')} acts={menu} />}</>} />
       {ao && <Facts rows={[[t('下一场'), ao.starts_at], [t('报告申请'), `${t('{cfp_until} 截止', { cfp_until: ao.cfp_until })}${ao.applied ? ` · ${t('已申请')}` : ''}`]]} />}
       <SectionHead>{t('本期报告')}</SectionHead>
-      {rows.length === 0 ? <Blank action={ao || om ? undefined : <Btn href={`#/seminar/${s.code}`}>{t('看以前的场次')}</Btn>}>{t('本期还没有阶段稿提交给研讨会。')}</Blank>
+      {rows.length === 0 ? <Empty action={ao || om ? undefined : <Button href={`#/seminar/${s.code}`}>{t('看以前的场次')}</Button>}>{t('本期还没有阶段稿提交给研讨会。')}</Empty>
         : <DataTable label={t('本期报告')} rows={rows} id={(x) => x.id} href={(x) => href(`p-${x.id}`)} cols={[
           { key: 'unit', label: t('研究单元'), main: true, cell: (x) => x.project_name, sort: (x) => x.project_name }, { key: 'seq', label: t('阶段稿'), cell: (x) => t('第 {seq} 次', { seq: x.seq }), sort: (x) => x.seq },
           { key: 'on', label: t('场次'), cell: (x) => x.session_on?.slice(5, 10) ?? '—', sort: (x) => x.session_on ?? '' },
@@ -184,17 +179,17 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     const undo = (run && x.new_queries + x.again_queries === 0 && !x.card_round) || (x.can_run && x.status === 'declined');
     return <div>
       <PaneHead title={x.project_name} sub={[x.seminar_name, sessionOf(x), PITCH[x.status][1]].filter(Boolean).join(' · ')} back={{ label: x.seminar_name, href: href(`s-${x.seminar}`) }} actions={<>
-        <Btn href={`#${draftOf(x)}`}>{t('看阶段稿')}</Btn>
-        {x.can_run && x.status === 'pending' && <Btn onClick={() => setAct(decline)}>{t('不接收')}</Btn>}
-        {run && prev.length > 0 && <Btn onClick={() => setAct(again)}>{t('再次提出')}</Btn>}
-        {run && <Btn onClick={() => setAct(closeAct(x))}>{word('closeAct')}</Btn>}
-        {undo && <Btn onClick={() => setAct(undoAct(x))}>{x.status === 'accepted' ? t('撤回接收') : t('撤回不接收')}</Btn>}</>} />
+        <Button href={`#${draftOf(x)}`}>{t('看阶段稿')}</Button>
+        {x.can_run && x.status === 'pending' && <Button onClick={() => setAct(decline)}>{t('不接收')}</Button>}
+        {run && prev.length > 0 && <Button onClick={() => setAct(again)}>{t('再次提出')}</Button>}
+        {run && <Button onClick={() => setAct(closeAct(x))}>{word('closeAct')}</Button>}
+        {undo && <Button onClick={() => setAct(undoAct(x))}>{x.status === 'accepted' ? t('撤回接收') : t('撤回不接收')}</Button>}</>} />
       <Facts rows={[[t('阶段稿'), t('第 {seq} 次', { seq: x.seq })], [t('报告时长'), talkLen(x)],
         [t('提前申请'), x.target_period && t('{0} 起一期那一场', { 0: day(x.target_period) })], [t('说明'), x.note]]} />
       {(qs.length > 0 || edits || x.status === 'closed') && <><SectionHead note={t('{n} 条', { n: qs.length })}>{t('本次质疑')}</SectionHead>
-        {qs.length === 0 ? <Blank>{t('没有记入质疑。')}</Blank>
-          : <Group>{qs.map((q) => <ActRow key={q.id} title={<a className="hover:underline" href={`#/query/${q.id}`}>{q.body}</a>} sub={[q.axis_label, q.raised_by_name, q.status === 'again' && t('再次提出')].filter(Boolean).join(' · ')}>
-            {edits && q.can_remove && q.status !== 'again' && <Mini onClick={() => setAct({ title: t('删除这条质疑'), hint: q.body, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_query', { query: q.id }) })}>{t('删除')}</Mini>}</ActRow>)}</Group>}</>}
+        {qs.length === 0 ? <Empty>{t('没有记入质疑。')}</Empty>
+          : <Group>{qs.map((q) => <ListRow key={q.id} title={<a className="hover:underline" href={`#/query/${q.id}`}>{q.body}</a>} sub={[q.axis_label, q.raised_by_name, q.status === 'again' && t('再次提出')].filter(Boolean).join(' · ')}>
+            {edits && q.can_remove && q.status !== 'again' && <Button size="sm" onClick={() => setAct({ title: t('删除这条质疑'), hint: q.body, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_query', { query: q.id }) })}>{t('删除')}</Button>}</ListRow>)}</Group>}</>}
     </div>;
   };
 
@@ -202,7 +197,7 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
   const queryPane = () => { const rows = wide || allQ ? asked : myQ; return <div>
     <PaneHead title={t('质疑')} sub={t('{n} 条', { n: rows.length })} />
     {!wide && <Segmented className="mb-3 max-md:w-full" value={allQ ? 'all' : 'mine'} onChange={(k) => setAllQ(k === 'all')} options={[['mine', t('和我有关')], ['all', t('全中心')]]} label={t('只看')} />}
-    {rows.length === 0 ? <Blank action={!wide && !allQ && asked.length > 0 ? <Btn onClick={() => setAllQ(true)}>{t('看全中心')}</Btn> : undefined}>{t('还没有质疑。')}</Blank>
+    {rows.length === 0 ? <Empty action={!wide && !allQ && asked.length > 0 ? <Button onClick={() => setAllQ(true)}>{t('看全中心')}</Button> : undefined}>{t('还没有质疑。')}</Empty>
       : <DataTable label={t('质疑')} rows={rows} id={(q) => q.id} href={(q) => `#/query/${q.id}`} initial={['at', 'desc']} cols={[
         { key: 'body', label: t('质疑'), main: true, cell: (q) => q.body, sort: (q) => q.body }, { key: 'axis', label: t('问'), cell: (q) => q.axis_label, sort: (q) => q.axis_label },
         { key: 'unit', label: t('研究单元'), wrap: true, cell: (q) => q.project_name, sort: (q) => q.project_code }, { key: 'again', label: t('再次提出'), right: true, wide: true, cell: (q) => q.again || '—', sort: (q) => q.again },
@@ -214,37 +209,37 @@ export function NativeIterate({ me, route }: { me: Me; route: string }) {
     <PaneHead title={t('讲座')} />
     <Legacy><SessionList kind="lecture" canSchedule={canAttend.lecture} title={t('排期')} /></Legacy>
     <SectionHead note={t('近 12 周')}>{t('讲座提问')}</SectionHead>
-    {asks.length === 0 ? <Blank>{t('近 12 周没有开过讲座。')}</Blank>
-      : <Group>{asks.map((e) => <NavRow key={e.id} title={e.title || t('周日讲座')} sub={day(e.held_on)} value={t('{n} 条提问', { n: e.questions })} href={href(`a-${e.id}`)} />)}</Group>}
-    {(canAttend.lecture || cal?.can_set) && <div className="mt-7"><Legacy><section className="wb-sec">
+    {asks.length === 0 ? <Empty>{t('近 12 周没有开过讲座。')}</Empty>
+      : <Group>{asks.map((e) => <ListRow key={e.id} title={e.title || t('周日讲座')} sub={day(e.held_on)} value={t('{n} 条提问', { n: e.questions })} href={href(`a-${e.id}`)} />)}</Group>}
+    {(canAttend.lecture || cal?.can_set) && <div className="mt-8"><Legacy><section className="wb-sec">
       <LectureSeries canRun={canAttend.lecture} director={!!cal?.can_set} people={[...data.people].sort((a, b) => a.name.localeCompare(b.name, 'zh'))} vcOwner={{ id: cal?.vc_owner_id ?? null, name: cal?.vc_owner_name ?? null }} />
       {cal?.can_set && <DirectorGrant />}</section></Legacy></div>}
   </div>;
   const askPane = (e: LectureAsk) => { const qs = data.lq.filter((q) => q.event_id === e.id); return <div>
     <PaneHead title={e.title || t('周日讲座')} sub={day(e.held_on)} back={{ label: t('讲座'), href: href('lecture') }} />
-    {qs.length === 0 ? <Blank>{t('还没有记入提问。')}</Blank>
-      : <Group>{qs.map((q) => <ActRow key={q.id} title={q.body} sub={q.user_name}>{q.can_remove && <Mini onClick={() => setAct({ title: t('删除这条提问'), hint: `${q.user_name} · ${q.body}`, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_lecture_question', { id: q.id }) })}>{t('删除')}</Mini>}</ActRow>)}</Group>}
+    {qs.length === 0 ? <Empty>{t('还没有记入提问。')}</Empty>
+      : <Group>{qs.map((q) => <ListRow key={q.id} title={q.body} sub={q.user_name}>{q.can_remove && <Button size="sm" onClick={() => setAct({ title: t('删除这条提问'), hint: `${q.user_name} · ${q.body}`, label: t('删除'), danger: true, fields: [], run: () => rpc('remove_lecture_question', { id: q.id }) })}>{t('删除')}</Button>}</ListRow>)}</Group>}
   </div>; };
   const attendPane = () => <div>
-    <PaneHead title={t('出勤')} actions={<>{(['lecture', 'seminar'] as const).filter((k) => canAttend[k]).map((k) => <Btn key={k} onClick={() => setAct(attendAct(k))}>{k === 'lecture' ? t('补登讲座') : t('补登研讨会')}</Btn>)}
-      {cal?.can_set && <Btn onClick={() => setAct({ title: t('中心日历'), label: t('保存'), hint: t('飞书会议都加到中心日历上，正则每 5 分钟同步一次；空着即不同步。'),
-        fields: [{ name: 'id', label: t('日历编号（日历设置里的日历 ID，形如 …@group.calendar.feishu.cn）'), required: false, value: cal.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })}>{cal.calendar_id ? t('中心日历') : t('设中心日历')}</Btn>}</>} />
-    {data.events.length === 0 ? <Blank>{t('还没有登记过。')}</Blank> : <DataTable label={t('最近的会')} rows={[...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 30)} id={(e) => e.id} href={(e) => `#/live/${e.id}`} initial={['on', 'desc']} cols={[
+    <PaneHead title={t('出勤')} actions={<>{(['lecture', 'seminar'] as const).filter((k) => canAttend[k]).map((k) => <Button key={k} onClick={() => setAct(attendAct(k))}>{k === 'lecture' ? t('补登讲座') : t('补登研讨会')}</Button>)}
+      {cal?.can_set && <Button onClick={() => setAct({ title: t('中心日历'), label: t('保存'), hint: t('飞书会议都加到中心日历上，正则每 5 分钟同步一次；空着即不同步。'),
+        fields: [{ name: 'id', label: t('日历编号（日历设置里的日历 ID，形如 …@group.calendar.feishu.cn）'), required: false, value: cal.calendar_id ?? '' }], run: (v) => rpc('set_center_calendar', { id: v.id || null }) })}>{cal.calendar_id ? t('中心日历') : t('设中心日历')}</Button>}</>} />
+    {data.events.length === 0 ? <Empty>{t('还没有登记过。')}</Empty> : <DataTable label={t('最近的会')} rows={[...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 30)} id={(e) => e.id} href={(e) => `#/live/${e.id}`} initial={['on', 'desc']} cols={[
       { key: 'title', label: t('会'), main: true, cell: (e) => e.title || e.seminar_name || EVENT_KIND[e.kind] || t('会议'), sort: (e) => e.title || e.seminar_name }, { key: 'kind', label: t('类别'), cell: (e) => EVENT_KIND[e.kind] ?? t('会议'), sort: (e) => e.kind },
       { key: 'n', label: t('签到'), right: true, cell: (e) => t('{n} 人', { n: e.present }), sort: (e) => Number(e.present) }, { key: 'on', label: t('日期'), right: true, cell: (e) => day(e.held_on), sort: (e) => e.held_on },
     ]} phone={(e) => ({ title: e.title || e.seminar_name || EVENT_KIND[e.kind] || t('会议'), sub: `${day(e.held_on)} · ${EVENT_KIND[e.kind] ?? t('会议')}`, value: t('签到 {n} 人', { n: e.present }) })} />}
-    {canAttend.lecture && <div className="mt-7"><Legacy><AttendSummary /></Legacy></div>}
+    {canAttend.lecture && <div className="mt-8"><Legacy><AttendSummary /></Legacy></div>}
   </div>;
 
   return <>
     <DirPage title={t('迭代')} home="#/iterate" groups={groups} value={value} at={known} status={t('本期 {0} 至 {1}', { 0: per.slice(5), 1: end(per).slice(5) })} primary={primary}
       deps={[known, on, todo.length, pitch?.status, !!om, ao?.url, !!unit && !!snapOf(unit), data]}>
       {() => (pitch ? pitchPane(pitch) : ask ? askPane(ask) : unit ? unitPane(unit) : sem ? semPane(sem) : on === 'query' ? queryPane() : on === 'lecture' ? lecturePane() : on === 'attend' && (canAttend.lecture || canAttend.seminar) ? attendPane()
-        : <Blank action={<Btn href="#/iterate">{t('看迭代')}</Btn>}>{t('没有这一项，或无权查看。')}</Blank>)}
+        : <Empty action={<Button href="#/iterate">{t('看迭代')}</Button>}>{t('没有这一项，或无权查看。')}</Empty>)}
     </DirPage>
     {pick && <FormSheet open onClose={() => setPick(false)} title={todo.length ? t('给哪个研究单元交阶段稿？') : t('没有要交的阶段稿')}>
-      <Group className="mt-1">{todo.length === 0 ? <NavRow title={myUnits.length ? t('本期都交过了') : t('加入或申请一个研究单元')} href={myUnits.length ? undefined : '#/research'} />
-        : todo.map((u) => <NavRow key={u.id} title={u.name} sub={u.code} onClick={() => { setPick(false); setSnapFor({ u }); }} />)}</Group></FormSheet>}
+      <Group className="mt-1">{todo.length === 0 ? <ListRow title={myUnits.length ? t('本期都交过了') : t('加入或申请一个研究单元')} href={myUnits.length ? undefined : '#/research'} />
+        : todo.map((u) => <ListRow key={u.id} title={u.name} sub={u.code} onClick={() => { setPick(false); setSnapFor({ u }); }} />)}</Group></FormSheet>}
     <ActHost key={act?.title} act={act} onClose={() => setAct(null)} onDone={reload} />
     {snapFor && <Legacy><SnapshotDialog unit={snapFor.u} cur={snapFor.s} uploaded={uploaded(snapFor.s)} told={toldOf(data.pitches, snapFor.s)} history={data.snaps.filter((x) => x.project_id === snapFor.u.id)} roster={roster(snapFor.u)} me={me} period={per} onClose={() => setSnapFor(null)} onDone={reload} /></Legacy>}
     {apply && <Legacy><ApplyDialog seminar={apply.seminar} session={apply.session} me={me.id} period={per} onClose={(done) => { go(`#/iterate/s-${apply.seminar}`, true); if (done) reload(); }} /></Legacy>}

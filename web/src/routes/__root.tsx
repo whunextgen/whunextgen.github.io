@@ -10,7 +10,7 @@ const Collection = lazy(() => import('../pages/hr/Collection').then((m) => ({ de
 
 function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const wait = <p className="p-6 text-sm text-muted-foreground">{t('加载中…')}</p>;
+  const wait = <p className="p-6 text-body text-muted-foreground">{t('加载中…')}</p>;
   if (path.startsWith('/hr-personal/')) return <Legacy><Suspense fallback={wait}><PersonalForm /></Suspense></Legacy>;
   if (path.startsWith('/hr-form/')) return <Legacy><Suspense fallback={wait}><Collection /></Suspense></Legacy>;
   return <Shell><Outlet /></Shell>;

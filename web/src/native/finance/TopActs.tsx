@@ -1,7 +1,8 @@
 // 旧组件页头（.top）右边的按钮搬进工具栏：主要的一个（不是 ghost 的）是主操作，其余在栏旁边；点它等于点原来那个，办理不变。原来的页头不显示。quiet：打开了一条、或在别的分段里时不放主操作
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BarBtn, PrimaryBtn, useFinBar } from './kit';
 import { Sections } from './Sections';
+import { Button } from '../kit';
+import { useFinBar } from './kit';
 
 export function TopActs({ children, status, quiet }: { children: ReactNode; status?: ReactNode; quiet?: boolean }) {
   const box = useRef<HTMLDivElement>(null), [tops, setTops] = useState<{ label: string; ghost: boolean }[]>([]);
@@ -14,8 +15,8 @@ export function TopActs({ children, status, quiet }: { children: ReactNode; stat
     return () => ob.disconnect();
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const main = tops.findIndex((x) => !x.ghost), click = (i: number) => btns()[i]?.click();
-  useFinBar({ status, primary: main >= 0 && !quiet ? <PrimaryBtn onClick={() => click(main)}>{tops[main].label}</PrimaryBtn> : undefined,
-    actions: tops.some((_, i) => i !== main) ? <>{tops.map((x, i) => i !== main && <BarBtn key={x.label} onClick={() => click(i)}>{x.label}</BarBtn>)}</> : undefined }, [tops, status, quiet]);
+  useFinBar({ status, primary: main >= 0 && !quiet ? <Button main onClick={() => click(main)}>{tops[main].label}</Button> : undefined,
+    actions: tops.some((_, i) => i !== main) ? <>{tops.map((x, i) => i !== main && <Button kind="quiet" key={x.label} onClick={() => click(i)}>{x.label}</Button>)}</> : undefined }, [tops, status, quiet]);
   return <div ref={box} className="zz-hide-top">{children}</div>;
 }
 

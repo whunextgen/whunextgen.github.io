@@ -1,16 +1,14 @@
 // 经费卡、项目的每一格：列表里点格子、卡页和项目页点一行、选几张一起改，用的是同一份（同人员名单）。存走 finedit：只传改了的那一格，规则都在后台。
 import { useState, type MouseEvent, type ReactNode } from 'react';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { saveEdit } from '../../finedit';
 import type { Card, FundProject, Template, User } from '../../api';
-import { CLOSE_RULE, END_RULE, END_RULE_CHOICES, FUND_KIND, FUND_SOURCE, ROLE, cardGranted, day, money, num } from '../../ui';
+import { CLOSE_RULE, END_RULE, END_RULE_CHOICES, FUND_KIND, FUND_SOURCE, ROLE, cardGranted, day, money, num } from '../../base';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { FormSheet, notify, type Field } from '../kit';
-import { Group, GroupRow } from '../group';
 import { EditCell, MiniForm, eachOf, type BatchDone } from './cell';
+import { Button, type Field, FormSheet, Group, GroupRow, notify } from '../kit';
 
 type Vals = Record<string, string>;
 const n0 = (v: string | number | null | undefined) => (v != null ? String(num(v)) : ''), d0 = (v: string | null | undefined) => (v ? day(v) : '');
@@ -88,8 +86,8 @@ export const FUND_LABEL = FUND;
 /** 能改的那一行整行可点（点到名字也算）；改不了的只写内容和原因 */
 export function FactRows({ rows, className }: { rows: [string, ReactNode][]; className?: string }) {
   const press = (e: MouseEvent<HTMLDivElement>) => { const at = e.target as Element; if (!e.currentTarget.contains(at) || at.closest('a, button')) return; e.currentTarget.querySelector<HTMLElement>('[data-fin-cell]')?.click(); };
-  return <Group className={className}>{rows.filter(([, v]) => v != null && v !== false && v !== '').map(([k, v]) => <GroupRow key={k} onClick={press} className="items-start py-2 max-md:has-[[data-fin-cell]]:[&>span]:pt-1.5 has-[[data-fin-cell]]:cursor-pointer has-[[data-fin-cell]]:hover:bg-[var(--zz-fill)]">
-    <span className="w-24 shrink-0 py-0.5 text-muted-foreground">{k}</span><div className="min-w-0 flex-1 py-0.5 break-words whitespace-pre-wrap">{v}</div></GroupRow>)}</Group>;
+  return <Group className={className}>{rows.filter(([, v]) => v != null && v !== false && v !== '').map(([k, v]) => <GroupRow key={k} onClick={press} className="items-start py-2 max-md:has-[[data-fin-cell]]:[&>span]:pt-2 has-[[data-fin-cell]]:cursor-pointer has-[[data-fin-cell]]:hover:bg-fill">
+    <span className="w-24 shrink-0 py-1 text-muted-foreground">{k}</span><div className="min-w-0 flex-1 py-1 break-words whitespace-pre-wrap">{v}</div></GroupRow>)}</Group>;
 }
 
 // ---------- 选几条一起改 ----------
@@ -97,8 +95,8 @@ export function FactRows({ rows, className }: { rows: [string, ReactNode][]; cla
 export function BatchBtn<T>({ label, rows, name, fields, hint, run, done }: { label: string; rows: T[]; name: (r: T) => string; fields: Field[]; hint?: ReactNode; run: (r: T, v: Vals) => Promise<unknown>; done: (r: BatchDone) => void }) {
   const mobile = useIsMobile(), [open, setOpen] = useState(false), title = t('{0}（{1} 条）', { 0: label, 1: rows.length });
   const body = open && <MiniForm blank ask fields={fields} hint={hint} submit={t('改这 {0} 条', { 0: rows.length })} save={async (v) => { const r = await eachOf(rows, name, (x) => run(x, v)); setOpen(false); if (!r.bad.length) notify.ok(t('办好 {0} 条', { 0: r.ok })); done(r); }} />;
-  if (mobile) return <><Button type="button" className="h-11" onClick={() => setOpen(true)}>{label}</Button><FormSheet open={open} onClose={() => setOpen(false)} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
-  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button type="button">{label}</Button></PopoverTrigger>{open && <PopoverContent align="end" aria-label={title} className="w-80 gap-3 rounded-xl p-3.5"><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent>}</Popover>;
+  if (mobile) return <><Button kind="primary" onClick={() => setOpen(true)}>{label}</Button><FormSheet open={open} onClose={() => setOpen(false)} title={title}><div className="pt-1 pb-2">{body}</div></FormSheet></>;
+  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button kind="primary">{label}</Button></PopoverTrigger>{open && <PopoverContent align="end" aria-label={title} className="w-80 gap-3 rounded-xl p-4"><p className="text-sub font-semibold">{title}</p>{body}</PopoverContent>}</Popover>;
 }
 /** 选中几张经费卡能一起改的两样 */
 export function CardBatch({ rows, done }: { rows: Card[]; done: (r: BatchDone) => void }) {
@@ -106,4 +104,4 @@ export function CardBatch({ rows, done }: { rows: Card[]; done: (r: BatchDone) =
   return <><BatchBtn label={t('改结清日')} rows={rows} name={name} run={saveCardCell} done={done} fields={[{ name: 'settle_date', label: t('结清日'), type: 'date', value: last }]} hint={t('先填的是选中的卡里最晚的单据截止日，按实际的改。')} />
     <BatchBtn label={t('改到期处理')} rows={rows} name={name} run={saveCardCell} done={done} fields={[{ name: 'end_rule', label: t('到期处理'), options: END_RULE_CHOICES }]} /></>;
 }
-export const DangerZone = ({ children, note }: { children: ReactNode; note?: ReactNode }) => <div className={cn('mt-10 flex flex-wrap items-center gap-3 border-t border-[var(--zz-sep)] pt-4')}>{children}{note && <span className="text-small text-muted-foreground">{note}</span>}</div>;
+export const DangerZone = ({ children, note }: { children: ReactNode; note?: ReactNode }) => <div className={cn('mt-12 flex flex-wrap items-center gap-3 border-t border-sep pt-4')}>{children}{note && <span className="text-small text-muted-foreground">{note}</span>}</div>;

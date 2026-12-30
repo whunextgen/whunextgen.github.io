@@ -10,10 +10,10 @@
 import { go as navTo } from '../../bridge';
 import { useEffect, useState, type ReactNode } from 'react';
 import { onPost } from '../../lens';
-import { Bot, ChevronRight, CircleDot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
-import { cn } from 'cn';
+import { Bot, FileText, Flag, Layers, Megaphone, Stamp, Users, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { readPresence, rpc, useViews, type Me, type MyTodo, type PettyCash, type Presence, type Project, type Req, type ResearchUnit, type UnitApply } from '../../api';
-import { can, day, money, num, today } from '../../ui';
+import { can, day, money, num, today } from '../../base';
 import type { PersonAttr } from '../../growth';
 import type { ApplyOpen, Query } from '../../iterate';
 import type { ThesisUnit } from '../../mainTask';
@@ -26,11 +26,11 @@ import { meetingName, type Meeting } from '../../live';
 import { t } from '../../i18n';
 import { decideActs } from '../decide/DecidePage';
 import { useToolbar } from '../../app/Toolbar';
-import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { ActDialog, CheckCircle, Loading, ProgressRing, SwipeRow, notify } from '../kit';
 import { MintPrompt } from '../badgePanels';
 import { n1, reviewActOf, revisionAct, selfMeetAct, signInAct, targetAct, type Act } from './parts';
+import { ActDialog, Button, CheckCircle, Loading, notify, ProgressRing, SwipeRow, ListRow, MoreRow, SectionHead, Group } from '../kit';
+import { TodoIcon } from '../icons';
 
 type Row = Record<string, any>;
 interface CoinMine { balance: string; price: string | null; nominal?: string; real?: string; real_frozen?: string; next_expiry?: string | null }
@@ -64,17 +64,14 @@ const POST_KINDS: Record<Post, RegExp> = {
 // 待办做完能得的名义币：按任务发币规则
 const KIND_COIN: Record<string, string> = { transcript_confirm: 'transcript', query_draft: 'record_query', f_gh_issue: 'issue_ontime',
   unit_task_aldine: 'unit_aldine', unit_task_target: 'unit_target', unit_task_ontime: 'unit_ontime' };
-const iconOf = (kind: string): LucideIcon => /^director_(decide|talk)$/.test(kind) ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^unit_task/.test(kind) ? Layers : CircleDot;
+const iconOf = (kind: string): LucideIcon => /^director_(decide|talk)$/.test(kind) ? Stamp : /^(req_|petty_|resource_|labor_)/.test(kind) ? FileText : /^unit_task/.test(kind) ? Layers : TodoIcon;
 
 // 「等你」的一行
 interface Wait { key: string; icon: LucideIcon; title: ReactNode; sub?: ReactNode; href?: string; open?: () => void; acts?: Act[]; late?: boolean; due?: string | null; sort?: number }
 
 // 分区：小标题在框外，框内是一行一行
-const Sec = ({ title, children, className }: { title: string; children: ReactNode; className?: string }) => (
-  <section className={cn('min-w-0', className)}><h2 className="mb-1.5 px-1 text-sub font-semibold text-muted-foreground">{title}</h2>
-    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]">{children}</div></section>
-);
-const line = 'border-b border-[var(--zz-sep)] last:border-b-0';
+const Sec = ({ title, children, className }: { title: string; children: ReactNode; className?: string }) => <section className={cn('min-w-0', className)}><SectionHead>{title}</SectionHead><Group>{children}</Group></section>;
+const line = 'border-b border-sep last:border-b-0';
 
 export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const mobile = useIsMobile();
@@ -114,8 +111,8 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     : waits.length ? t('{0} 件事等你', { 0: waits.length }) : t('没有等你办的事');
   useToolbar({
     status,
-    group: <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-3" onClick={() => setAct(selfMeetAct())}>{t('自建会议')}</Button>,
-    primary: <Button type="button" size="sm" data-primary-action="" className={cn('rounded-full', mobile && 'h-11 px-4')} onClick={() => setAct(signInAct(openMs, toSign))}>{signLabel}</Button>,
+    group: <Button kind="quiet" size="sm" onClick={() => setAct(selfMeetAct())}>{t('自建会议')}</Button>,
+    primary: <Button main className={cn('rounded-full', mobile && 'h-11 px-4')} onClick={() => setAct(signInAct(openMs, toSign))}>{signLabel}</Button>,
   }, [status, signLabel, openMs.map((m) => m.id).join()]);
   if (!data) return <Loading error={error} rows={5} />;
 
@@ -156,7 +153,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
     const aOpen = d.assist.filter((x) => x.user_id === me.id && !x.finished_at);
     for (const a of aOpen) {
       const hl = num(a.hours_left), od = num(a.overdue_days);
-      out.push({ key: `assist:${a.id}`, icon: CircleDot, title: t('议题 #{0}：{1}', { 0: a.issue, 1: a.title }), href: a.url ?? '#/tasks/rotation', late: od > 0, due: a.due_at,
+      out.push({ key: `assist:${a.id}`, icon: TodoIcon, title: t('议题 #{0}：{1}', { 0: a.issue, 1: a.title }), href: a.url ?? '#/tasks/rotation', late: od > 0, due: a.due_at,
         sub: [POST_NAME.assist, a.paused ? t('等待审查，计时暂停') : od > 0 ? t('已逾期 {0} 天', { 0: Math.ceil(od) }) : t('剩 {0} 小时', { 0: Math.max(1, Math.round(hl)) }), t('按期 +{0}', { 0: n1(rule('issue_ontime')) })].join(' · ') });
     }
     // 质疑的回应和组队已取消，这两类待办不列
@@ -223,17 +220,11 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const shown = more ? waits : waits.slice(0, 8);
   const waitRow = (w: Wait) => {
     const Icon = w.icon;
-    const body = <>
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1"><div className="line-clamp-2">{w.title}</div>{w.sub && <div className={cn('truncate text-small text-muted-foreground', w.late && 'text-bad')}>{w.sub}</div>}</div>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" />
-    </>;
-    const cls = 'flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]';
-    const inner = w.href ? <a href={w.href} target={/^https?:/.test(w.href) ? '_blank' : undefined} rel="noreferrer" className={cls}>{body}</a>
-      : <button type="button" onClick={w.open} className={cls}>{body}</button>;
+    const inner = <ListRow className="border-b-0" icon={<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />} href={w.href} onClick={w.open}
+      title={<span className="line-clamp-2">{w.title}</span>} sub={w.sub && <span className={cn('block truncate', w.late && 'text-bad')}>{w.sub}</span>} />;
     return w.acts?.length
       ? <SwipeRow key={w.key} className={line} actions={w.acts.map((a) => ({ label: a.label, primary: !!a.ok, onClick: () => { if (busy !== w.key) run(w.key, a); } }))}>{inner}</SwipeRow>
-      : <div key={w.key} data-row="" className={line}>{inner}</div>;
+      : <div key={w.key} className={line}>{inner}</div>;
   };
 
   // 研究单元任务：每个研究单元一组（原来研究单元卡片上的任务行），做完的朱红实心勾，没做的可以点进去办
@@ -242,11 +233,10 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const unitTaskRow = (u: { id: string; name: string }, x: UnitTask) => {
     const bad = x.missed, done = x.done && !bad;
     const label = x.code === 'ontime' && x.due ? t('按期投稿（{0} 截止）', { 0: day(x.due).slice(5) }) : UNIT_TASK_LABEL[x.code] ?? x.label;
-    const goCls = 'shrink-0 text-sub font-medium text-brand hover:underline';
     const go = !x.is_owner || done ? null : x.code === 'target'
-      ? <button type="button" className={goCls} onClick={() => setAct({ ...targetAct(u.id, u.name, x.target_venue, x.target_due), label: t('设定') })}>{t('设定')}</button>
-      : <a className={goCls} href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : t('登记投稿')}</a>;
-    return <div key={`${u.id}:${x.code}`} title={UNIT_TASK_HINT[x.code]} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2 text-body', line)}>
+      ? <Button kind="link" onClick={() => setAct({ ...targetAct(u.id, u.name, x.target_venue, x.target_due), label: t('设定') })}>{t('设定')}</Button>
+      : <Button kind="link" href={x.code === 'aldine' ? unitHref(u.id) : x.link}>{x.code === 'aldine' ? t('绑定') : t('登记投稿')}</Button>;
+    return <div key={`${u.id}:${x.code}`} title={UNIT_TASK_HINT[x.code]} className={cn('flex min-h-11 items-center gap-3 px-4 py-2 text-body', line)}>
       <CheckCircle checked={done} label={label} size={20} />
       <span className={cn('min-w-0 flex-1 truncate', done && 'text-muted-foreground', bad && 'text-bad')}>{label}{x.code === 'ontime' && bad ? t(' · 已过截止日，记一次未按期') : ''}</span>
       {!done && !bad && num(x.coins) > 0 && <span className="shrink-0 text-sub text-muted-foreground tabular-nums">+{n1(x.coins)}</span>}
@@ -262,9 +252,9 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const revPush = revisionAct(td, myUnits, data.queries, true);
   const review = td?.pick_snapshot ? reviewActOf(td) : null;
   const todayRow = (key: string, done: boolean, label: ReactNode, right: ReactNode, go: (() => void) | null) => (
-    <div key={key} className={cn('flex min-h-11 items-center gap-3 px-3.5 py-1.5', line)}>
+    <div key={key} className={cn('flex min-h-11 items-center gap-3 px-4 py-2', line)}>
       <CheckCircle checked={done} label={typeof label === 'string' ? label : key} onChange={!done && go ? () => go() : undefined} />
-      {!done && go ? <button type="button" className="line-clamp-2 min-w-0 flex-1 text-left" onClick={go}>{label}</button> : <span className={cn('line-clamp-2 min-w-0 flex-1', done && 'text-muted-foreground')}>{label}</span>}
+      {!done && go ? <Button kind="bare" className="line-clamp-2 min-w-0 flex-1 text-body max-md:py-3" onClick={go}>{label}</Button> : <span className={cn('line-clamp-2 min-w-0 flex-1', done && 'text-muted-foreground')}>{label}</span>}
       <span className="shrink-0 text-sub text-muted-foreground tabular-nums">{right}</span>
     </div>
   );
@@ -272,7 +262,7 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const reviewLabel = td?.pick_snapshot ? t('审阅「{0}」第 {1} 次阶段稿', { 0: td.pick_snapshot_project_name ?? '', 1: td.pick_snapshot_seq ?? '' }) : t('审阅 · 近两期没有其他研究单元的阶段稿');
   // 有岗位、又不在研究单元里的人没有修订、推进这几件事，不显示「今天」
   const todaySec = !iterates ? null : <Sec title={t('今天')} className="max-md:order-1">
-    <div className={cn('flex items-center gap-3 px-3.5 py-3', line)}>
+    <div className={cn('flex items-center gap-3 px-4 py-3', line)}>
       <ProgressRing value={todayDone / 3} size={48} stroke={5} label={t('今天三项做了 {0} 项', { 0: todayDone })}>{todayDone}/3</ProgressRing>
       <div className="min-w-0"><b className="block text-body font-semibold">{todayDone === 3 ? t('三项都做完了') : t('还差 {0} 项', { 0: 3 - todayDone })}</b>
         <small className="text-small text-muted-foreground">{t('连续全勤 {0} 期', { 0: streak })}</small></div>
@@ -287,19 +277,18 @@ export function HomePage({ me, canUse = true }: { me: Me; canUse?: boolean }) {
   const coin = data.coin[0];
   const price = num(coin?.price);
   const exp = coin?.next_expiry ? day(coin.next_expiry) : null;
-  const coinRow = (label: string, v: ReactNode) => <a href="#/mine/coin" className={cn('flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body hover:bg-[var(--zz-fill)]', line)}>
-    <span className="min-w-0 flex-1">{label}</span><span className="shrink-0 text-sub text-muted-foreground tabular-nums">{v}</span><ChevronRight aria-hidden className="size-4 shrink-0 text-[var(--zz-label-3)]" /></a>;
+  const coinRow = (label: string, v: ReactNode) => <ListRow href="#/mine/coin" title={label} value={v} />;
 
-  return <div className="mx-auto grid max-w-[1320px] items-start gap-5 pt-4 pb-8 max-md:pt-2 md:grid-cols-[minmax(0,8fr)_minmax(250px,4fr)] xl:gap-8">
+  return <div className="mx-auto grid max-w-[1320px] items-start gap-4 pt-4 pb-8 max-md:pt-2 md:grid-cols-[minmax(0,8fr)_minmax(250px,4fr)] xl:gap-8">
     <Sec title={t('等你')} className="max-md:order-2">
-      {waits.length || unitGroups.length ? shown.map(waitRow) : <p className="px-3.5 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究目录')}</a></>}</p>}
-      {waits.length > 8 && <button type="button" className="w-full px-3.5 py-2.5 text-sub text-muted-foreground hover:bg-[var(--zz-fill)]" onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</button>}
+      {waits.length || unitGroups.length ? shown.map(waitRow) : <p className="px-4 py-3 text-sub text-muted-foreground">{t('现在没有等你办的事。')}{canUse && <> <a className="text-brand hover:underline" href={researchHref()}>{t('去研究目录')}</a></>}</p>}
+      {waits.length > 8 && <MoreRow onClick={() => setMore(!more)}>{more ? t('收起') : t('展开其余 {0} 项', { 0: waits.length - 8 })}</MoreRow>}
       {unitGroups.map((u) => <div key={u.id} className={line}>
-        <a href={unitHref(u.id)} className="block truncate px-3.5 pt-2.5 pb-0.5 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
-        {u.prog && <p className="px-3.5 pb-1 text-small text-muted-foreground tabular-nums">{unitFacts(u.prog)}</p>}
+        <a href={unitHref(u.id)} className="block truncate px-4 pt-3 pb-1 text-small text-muted-foreground hover:text-foreground">{t('研究单元 · {0}', { 0: u.name })}</a>
+        {u.prog && <p className="px-4 pb-1 text-small text-muted-foreground tabular-nums">{unitFacts(u.prog)}</p>}
         {u.xs.map((x) => unitTaskRow(u, x))}</div>)}
     </Sec>
-    <div className="contents md:block md:space-y-5">{todaySec}
+    <div className="contents md:block md:space-y-8">{todaySec}
     <Sec title={t('币')} className="max-md:order-3">
       {coinRow(t('名义币'), exp ? t('{0}，{1} 月 {2} 日作废', { 0: n1(coin?.nominal), 1: Number(exp.slice(5, 7)), 2: Number(exp.slice(8, 10)) }) : n1(coin?.nominal))}
       {/* 金只给实际币（与「我的 › 币」一致）：数字用金色，名义币和可换卡时用中性色 */}

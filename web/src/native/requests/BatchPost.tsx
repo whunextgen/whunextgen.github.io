@@ -1,16 +1,14 @@
 // 几笔一起入账：一行一张单据，日期、凭证号、金额逐格可填，填了哪一行就选上哪一行；也可以从 Excel 粘贴几列，先看清哪一行对到哪一张，再存。
 // 存用 post_voucher_each（0760）：能办的照常入，没办成的留在表里、写明原因。金额够不够、状态对不对都由后台判断
 import { useRef, useState } from 'react';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { rpc, type Req } from '../../api';
-import { money, num } from '../../ui';
+import { money, num } from '../../base';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { asDate, asMoney, matchPaste, readPaste, type PasteHit, type PasteLine, type PasteMiss } from './pastePost';
 import { keepPostedOn, postedOn } from './acts';
+import { Button, Checkbox, Input, Textarea, SelectBox, Table, Group } from '../kit';
 
 interface Vals { posted_on: string; amount: string; voucher_no: string }
 type Key = keyof Vals;
@@ -74,7 +72,7 @@ export function BatchPost({ rows: all, cardName, onDone, onCancel, picked: first
 
   const box1 = (r: Req, i: number, k: Key) => { const x = val(r), label = { posted_on: t('入账日期'), amount: t('入账金额'), voucher_no: t('凭证号') }[k];
     return <Input aria-label={`${r.title}${t('：')}${label}`} data-at={`${i}-${k}`} type={k === 'posted_on' ? 'date' : 'text'} inputMode={k === 'amount' ? 'decimal' : undefined} maxLength={k === 'voucher_no' ? 60 : undefined} autoFocus={!mobile && i === 0 && k === 'voucher_no'}
-      className={cn('h-8 bg-card max-md:h-11', k === 'amount' && 'text-right tabular-nums')} value={x[k]} onKeyDown={(e) => move(e, i, k)} onPaste={(e) => onPaste(e, i)} onFocus={(e) => { if (k === 'amount') e.currentTarget.select(); }}
+      className={cn('bg-card', k === 'amount' && 'text-right tabular-nums')} value={x[k]} onKeyDown={(e) => move(e, i, k)} onPaste={(e) => onPaste(e, i)} onFocus={(e) => { if (k === 'amount') e.currentTarget.select(); }}
       onChange={(e) => patch(r, { [k]: k === 'amount' ? e.target.value.replace(/[,，\s¥￥]/g, '') : e.target.value })} />; };
   const note = (r: Req) => { const h = from[r.id], d = num(val(r).amount) - num(r.amount); return <>
     {h && <span className="block text-small text-muted-foreground">{t('粘贴的第 {0} 行，{1}', { 0: h.line.no, 1: HOW[h.how] })}</span>}
@@ -84,39 +82,36 @@ export function BatchPost({ rows: all, cardName, onDone, onCancel, picked: first
   const none = picked.filter((r) => !val(r).voucher_no.trim()).length, free = rows.filter((r) => !from[r.id]), okd = Object.keys(from).filter((id) => rows.some((r) => r.id === id)).length;
 
   return (
-    <form ref={box} noValidate className="space-y-3 pb-20" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form ref={box} noValidate className="space-y-3 pb-12" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-60 flex-1 space-y-1"><span className="block text-small text-muted-foreground">{t('从 Excel 复制几列（凭证号、金额、日期，先后不限）粘到这里；粘到下面任一格也行')}</span>
-          <textarea rows={mobile ? 2 : 1} aria-label={t('粘贴学校的入账清单')} value="" placeholder={t('在这里粘贴，先对给你看，不会直接入账')} className="block w-full resize-none rounded-lg border border-input bg-card px-2.5 py-1.5 text-sub" onChange={(e) => { if (e.target.value.trim()) paste(e.target.value); }} onPaste={(e) => { e.preventDefault(); paste(e.clipboardData.getData('text/plain')); }} /></label>
-        <span className="flex items-end gap-2"><label className="space-y-1"><span className="block text-small text-muted-foreground">{t('日期一样的')}</span><Input type="date" className="h-8 bg-card max-md:h-11" value={day} onChange={(e) => setDay(e.target.value)} /></label>
-          <Button type="button" variant="secondary" className="max-md:h-11" disabled={!day} onClick={() => { const xs = picked.length ? picked : rows; setF((o) => ({ ...o, ...Object.fromEntries(xs.map((r) => [r.id, { ...val(r), posted_on: day }])) })); }}>{picked.length ? t('填到选中的 {0} 笔', { 0: picked.length }) : t('填到每一笔')}</Button></span>
+          <Textarea rows={mobile ? 2 : 1} aria-label={t('粘贴学校的入账清单')} value="" placeholder={t('在这里粘贴，先对给你看，不会直接入账')} className="min-h-0 resize-none bg-card" onChange={(e) => { if (e.target.value.trim()) paste(e.target.value); }} onPaste={(e) => { e.preventDefault(); paste(e.clipboardData.getData('text/plain')); }} /></label>
+        <span className="flex items-end gap-2"><label className="space-y-1"><span className="block text-small text-muted-foreground">{t('日期一样的')}</span><Input type="date" className="bg-card" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+          <Button disabled={!day} onClick={() => { const xs = picked.length ? picked : rows; setF((o) => ({ ...o, ...Object.fromEntries(xs.map((r) => [r.id, { ...val(r), posted_on: day }])) })); }}>{picked.length ? t('填到选中的 {0} 笔', { 0: picked.length }) : t('填到每一笔')}</Button></span>
       </div>
-      {(okd > 0 || miss.length > 0) && <div role="status" className="rounded-xl bg-[var(--zz-fill)] px-3.5 py-2.5 text-sub">
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{t('粘贴的已对上 {0} 笔，填在下面，看过再入账。', { 0: okd })}</span>{undo && <Button type="button" variant="secondary" className="max-md:h-11" onClick={back}>{t('撤回这次粘贴')}</Button>}</span>
-        {miss.length > 0 && <ul className="mt-1.5 space-y-1.5">{miss.map((m) => <li key={m.line.no} className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="min-w-0">{t('第 {0} 行没对上：{1}（{2}）', { 0: m.line.no, 1: m.line.raw, 2: WHY[m.why] })}</span>
-          <select aria-label={t('第 {0} 行对到哪张单据', { 0: m.line.no })} className="h-8 max-w-full rounded-lg bg-card px-2 text-sub max-md:h-11" value="" onChange={(e) => give(m, e.target.value)}><option value="">{t('指给一张单据')}</option>
-            {[...free].sort((a, b) => Math.abs(num(a.amount) - num(m.line.amount)) - Math.abs(num(b.amount) - num(m.line.amount))).map((r) => <option key={r.id} value={r.id}>{r.title} {money(r.amount)}</option>)}</select></li>)}</ul>}</div>}
+      {(okd > 0 || miss.length > 0) && <div role="status" className="rounded-xl bg-fill px-4 py-3 text-sub">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{t('粘贴的已对上 {0} 笔，填在下面，看过再入账。', { 0: okd })}</span>{undo && <Button onClick={back}>{t('撤回这次粘贴')}</Button>}</span>
+        {miss.length > 0 && <ul className="mt-2 space-y-2">{miss.map((m) => <li key={m.line.no} className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="min-w-0">{t('第 {0} 行没对上：{1}（{2}）', { 0: m.line.no, 1: m.line.raw, 2: WHY[m.why] })}</span>
+          <SelectBox className="max-w-80" label={t('第 {0} 行对到哪张单据', { 0: m.line.no })} value="" onChange={(v) => give(m, v)} blank={t('指给一张单据')}
+            options={[...free].sort((a, b) => Math.abs(num(a.amount) - num(m.line.amount)) - Math.abs(num(b.amount) - num(m.line.amount))).map((r) => [r.id, `${r.title} ${money(r.amount)}`])} /></li>)}</ul>}</div>}
       {gone.size > 0 && <p role="status" className="px-1 text-sub">{t('已入账 {0} 笔。下面是没办成的和还没填的。', { 0: gone.size })}</p>}
 
-      {mobile ? <div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]">{rows.map((r, i) => <div key={r.id} className={cn('space-y-2 border-b border-[var(--zz-sep)] px-3.5 py-3 last:border-b-0', on.has(r.id) && 'bg-[var(--zz-fill)]')}>
+      {mobile ? <Group>{rows.map((r, i) => <div key={r.id} className={cn('space-y-2 border-b border-sep px-4 py-3 last:border-b-0', on.has(r.id) && 'bg-fill')}>
         <label className="flex min-h-11 items-center gap-3"><span className="relative">{tick(r)}</span><span className="min-w-0 flex-1"><span className="block text-body">{r.title}</span><span className="block text-small text-muted-foreground tabular-nums">{t('申请 {0}', { 0: money(r.amount) })} · {cardName.get(r.card_id ?? '') ?? '—'}</span></span></label>
         <div className="grid grid-cols-2 gap-2"><label className="col-span-2 space-y-1"><span className="block text-small text-muted-foreground">{t('凭证号')}</span>{box1(r, i, 'voucher_no')}</label>
-          <label className="space-y-1"><span className="block text-small text-muted-foreground">{t('入账日期')}</span>{box1(r, i, 'posted_on')}</label><label className="space-y-1"><span className="block text-small text-muted-foreground">{t('入账金额')}</span>{box1(r, i, 'amount')}</label></div>{note(r)}</div>)}</div>
-        : <div className="overflow-hidden rounded-xl bg-card ring-1 ring-[var(--zz-sep)]"><table className="w-full border-collapse text-left text-sub" aria-label={t('一起入账')}>
-          <thead><tr className="border-b border-[var(--zz-sep)] text-small text-muted-foreground [&>th]:px-2 [&>th]:py-2 [&>th]:font-medium">
-            <th scope="col" className="w-9 pl-3.5!"><Checkbox aria-label={t('全选')} checked={picked.length === 0 ? false : picked.length === rows.length ? true : 'indeterminate'} onCheckedChange={(v) => setOn(new Set(v === true ? rows.map((r) => r.id) : []))} /></th>
-            <th scope="col">{t('事项')}</th><th scope="col">{t('经费卡')}</th><th scope="col" className="text-right">{t('申请金额')}</th><th scope="col" className="w-52">{t('凭证号')}</th><th scope="col" className="w-40">{t('入账日期')}</th><th scope="col" className="w-36 pr-3.5! text-right">{t('入账金额')}</th></tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={r.id} className={cn('border-b border-[var(--zz-sep)] align-top last:border-b-0 [&>td]:px-2 [&>td]:py-1.5', on.has(r.id) && 'bg-[var(--zz-fill)]')}>
-            <td className="relative pt-3! pl-3.5!">{tick(r)}</td><td className="pt-2.5!"><a href={`#/requests/${r.id}`} className="text-body hover:underline">{r.title}</a>{note(r)}</td><td className="pt-3! text-muted-foreground">{cardName.get(r.card_id ?? '') ?? '—'}</td><td className="pt-3! text-right whitespace-nowrap text-muted-foreground tabular-nums">{money(r.amount)}</td>
-            <td>{box1(r, i, 'voucher_no')}</td><td>{box1(r, i, 'posted_on')}</td><td className="pr-3.5!">{box1(r, i, 'amount')}</td></tr>)}</tbody></table></div>}
+          <label className="space-y-1"><span className="block text-small text-muted-foreground">{t('入账日期')}</span>{box1(r, i, 'posted_on')}</label><label className="space-y-1"><span className="block text-small text-muted-foreground">{t('入账金额')}</span>{box1(r, i, 'amount')}</label></div>{note(r)}</div>)}</Group>
+        : <Table label={t('一起入账')} on={(i) => on.has(rows[i].id)} align={['l', 'l', 'l', 'r', 'l', 'l', 'r']}
+          head={[<Checkbox key="all" aria-label={t('全选')} checked={picked.length === 0 ? false : picked.length === rows.length ? true : 'indeterminate'} onCheckedChange={(v) => setOn(new Set(v === true ? rows.map((r) => r.id) : []))} />, t('事项'), t('经费卡'), t('申请金额'), t('凭证号'), t('入账日期'), t('入账金额')]}
+          rows={rows.map((r, i) => [tick(r), <><a href={`#/requests/${r.id}`} className="text-body hover:underline">{r.title}</a>{note(r)}</>, <span className="text-muted-foreground">{cardName.get(r.card_id ?? '') ?? '—'}</span>, <span className="whitespace-nowrap text-muted-foreground">{money(r.amount)}</span>,
+            <span className="block w-44">{box1(r, i, 'voucher_no')}</span>, <span className="block w-36">{box1(r, i, 'posted_on')}</span>, <span className="block w-32">{box1(r, i, 'amount')}</span>])} />}
 
-      <div className={cn('sticky z-10 flex flex-wrap items-center gap-2 rounded-xl bg-popover px-3.5 py-2.5 text-sub shadow-lg ring-1 ring-[var(--zz-sep-2)]', mobile ? 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))]' : 'bottom-3')}>
+      <div className={cn('sticky z-10 flex flex-wrap items-center gap-2 rounded-xl bg-popover px-4 py-3 text-sub shadow-lg ring-1 ring-sep-2', mobile ? 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))]' : 'bottom-3')}>
         <span className="min-w-0 flex-1 tabular-nums">{picked.length ? t('选中 {0} 笔，合计 {1}', { 0: picked.length, 1: money(picked.reduce((s, r) => s + num(asMoney(val(r).amount)), 0)) }) : t('填哪一行就选上哪一行')}
           {asked && none > 0 && <b role="alert" className="block font-semibold">{t('有 {0} 笔没填凭证号。确实没有的，再按一次「入账」。', { 0: none })}</b>}
           {Object.keys(bad).length > 0 && <b role="alert" className="block font-semibold">{t('{0} 笔没入，原因写在那一行。', { 0: Object.keys(bad).length })}</b>}
           {error && <b role="alert" className="block font-semibold">{error}</b>}</span>
-        <Button type="button" variant="secondary" className="max-md:h-11" onClick={() => (gone.size ? onDone(gone.size) : onCancel())}>{gone.size ? t('先到这里') : t('取消')}</Button>
-        {picked.length > 0 && <Button type="submit" data-save="" className="max-md:h-11" disabled={busy}>{busy ? t('入账中…') : t('入账 {length} 笔', { length: picked.length })}</Button>}
+        <Button onClick={() => (gone.size ? onDone(gone.size) : onCancel())}>{gone.size ? t('先到这里') : t('取消')}</Button>
+        {picked.length > 0 && <Button kind="primary" type="submit" data-save="" disabled={busy}>{busy ? t('入账中…') : t('入账 {length} 笔', { length: picked.length })}</Button>}
       </div>
     </form>
   );

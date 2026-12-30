@@ -5,12 +5,7 @@ import { rpc, rpcRead, useViews } from '../../api';
 import { t } from '../../i18n';
 import { bjAt } from '../../mainTask';
 import { bothTimes, localTimes, type Place } from '../../localTime';
-import { FieldInput, notify } from '../kit';
-import { type ListAct } from '../list';
-import { Mini } from '../dir';
-import { Blank, Btn, Facts, PaneHead, SectionHead } from '../split';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { type Act, Button, Empty, Facts, FieldInput, notify, PaneHead, SectionHead, Chip } from '../kit';
 
 type Row = Record<string, any>;
 export interface OfficeState { can_book: boolean; is_host: boolean; host_name: string | null; host_place: Place | null; my_place: Place | null; ready: boolean; minutes: number | null; lead_hours: number; window_days: number;
@@ -33,11 +28,10 @@ export function useOffice() {
 function SlotPick({ free, value, onPick, place }: { free: { starts_at: string }[]; value: string; onPick: (v: string) => void; place: Place | null }) {
   const days = [...new Set(free.map((x) => dayOf(x.starts_at)))];
   return <div role="radiogroup" aria-label={t('时间')} className="grid gap-4">{days.map((d) => <div key={d}>
-    <p className="mb-1.5 px-1 text-sub font-medium">{Number(d.slice(5, 7))}-{d.slice(8)} {WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}</p>
+    <p className="mb-2 px-1 text-sub font-medium">{Number(d.slice(5, 7))}-{d.slice(8)} {WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()]}</p>
     <div className="flex flex-wrap gap-2">{free.filter((x) => dayOf(x.starts_at) === d).map((x) => { const on = x.starts_at === value, far = localTimes(x.starts_at, [place]);
-      return <button key={x.starts_at} type="button" role="radio" aria-checked={on} onClick={() => onPick(x.starts_at)}
-        className={cn('min-h-10 min-w-20 rounded-lg px-3 py-1.5 text-body tabular-nums ring-1 ring-[var(--zz-sep)]', on ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-[var(--zz-fill)]')}>
-        {hmOf(x.starts_at)}{far.map((f) => <span key={f} className="block text-small opacity-80">{f}</span>)}</button>; })}</div>
+      return <Chip key={x.starts_at} on={on} role="radio" aria-checked={on} aria-pressed={undefined} onClick={() => onPick(x.starts_at)} className="tabular-nums">
+        {hmOf(x.starts_at)}{far.map((f) => <span key={f} className="block text-small opacity-80">{f}</span>)}</Chip>; })}</div>
   </div>)}</div>;
 }
 
@@ -57,10 +51,10 @@ export function OfficeForm({ office, move, onDone, onBack }: { office: ReturnTyp
       .then(() => { notify.ok(move ? t('已改时间') : t('已约好')); onDone(); }, (x: Error) => { setErr(x.message); setBusy(false); setAt(''); office.reload(); });
   };
   return <form onSubmit={submit}>
-    <PaneHead title={move ? t('改时间') : t('预约 Office Hour')} sub={t('与{0}，{1} 分钟 · 北京时间', { 0: st.host_name ?? '—', 1: minutes ?? '—' })} actions={<Btn onClick={onBack}>{t('返回')}</Btn>} />
-    {checking ? <Blank>{t('正在看{0}的日历…', { 0: st.host_name ?? '' })}</Blank>
-      : !st.ready ? <Blank action={<Btn onClick={check}>{t('再试一次')}</Btn>}>{t('现在读不到{0}的日历，暂时不能预约。', { 0: st.host_name ?? t('中心负责人') })}</Blank>
-        : list.length === 0 ? <Blank action={<Btn onClick={check}>{t('再看一次')}</Btn>}>{t('{0} 天内没有 {1} 分钟的空闲时间。', { 0: st.window_days, 1: minutes ?? '—' })}</Blank>
+    <PaneHead title={move ? t('改时间') : t('预约 Office Hour')} sub={t('与{0}，{1} 分钟 · 北京时间', { 0: st.host_name ?? '—', 1: minutes ?? '—' })} actions={<Button onClick={onBack}>{t('返回')}</Button>} />
+    {checking ? <Empty>{t('正在看{0}的日历…', { 0: st.host_name ?? '' })}</Empty>
+      : !st.ready ? <Empty action={<Button onClick={check}>{t('再试一次')}</Button>}>{t('现在读不到{0}的日历，暂时不能预约。', { 0: st.host_name ?? t('中心负责人') })}</Empty>
+        : list.length === 0 ? <Empty action={<Button onClick={check}>{t('再看一次')}</Button>}>{t('{0} 天内没有 {1} 分钟的空闲时间。', { 0: st.window_days, 1: minutes ?? '—' })}</Empty>
           : <SlotPick free={list} value={at} onPick={(x) => { setAt(x); setErr(''); }} place={st.my_place} />}
     {!checking && st.ready && list.length > 0 && <div className="mt-6 grid max-w-xl gap-4">
       {!move && <>
@@ -69,7 +63,7 @@ export function OfficeForm({ office, move, onDone, onBack }: { office: ReturnTyp
         <FieldInput f={{ name: 'draft', label: t('稿子链接'), required: false }} value={v.draft} set={(x) => setV((o) => ({ ...o, draft: x }))} />
       </>}
       {err && <p role="alert" className="text-sub text-destructive">{err}</p>}
-      <div><Button type="submit" data-primary-action="" className="h-9 rounded-full px-5" disabled={busy}>{busy ? t('正在提交…') : move ? t('改到这个时间') : t('约这个时间')}</Button></div>
+      <div><Button type="submit" main disabled={busy}>{busy ? t('正在提交…') : move ? t('改到这个时间') : t('约这个时间')}</Button></div>
     </div>}
     {(checking || !st.ready || list.length === 0) && err && <p role="alert" className="mt-4 text-sub text-destructive">{err}</p>}
   </form>;
@@ -77,17 +71,17 @@ export function OfficeForm({ office, move, onDone, onBack }: { office: ReturnTyp
 
 const Out = ({ href, children }: { href: string; children: string }) => <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">{children}</a>;
 export const officeWhat = (m: Row) => <>{m.topic}<span className="block text-small text-muted-foreground">{m.unit_code ? `${m.unit_code} ${m.unit_name}` : t('没有研究单元')}</span>
-  {(m.draft_url || (m.meeting_url && m.status === 'booked')) && <span className="mt-0.5 flex gap-3 text-small">{m.draft_url && <Out href={m.draft_url}>{t('稿子')}</Out>}{m.meeting_url && m.status === 'booked' && <Out href={m.meeting_url}>{t('视频会议')}</Out>}</span>}</>;
+  {(m.draft_url || (m.meeting_url && m.status === 'booked')) && <span className="mt-1 flex gap-3 text-small">{m.draft_url && <Out href={m.draft_url}>{t('稿子')}</Out>}{m.meeting_url && m.status === 'booked' && <Out href={m.meeting_url}>{t('视频会议')}</Out>}</span>}</>;
 // 日历写没写进去；原因只有中心负责人读得到
 export const calText = (m: Row) => (m.status !== 'booked' || !m.cal_state ? null : m.cal_state === 'ok' ? t('已写入日历') : m.cal_error ? t('日历没写成：{0}', { 0: m.cal_error }) : t('还没写入日历，会自动再试'));
 
 // 本人这一节：没约的给一个「预约」，约了的写明时间、内容，可以改时间、取消
-export function OfficeMine({ office, meet, onBook, onMove, setAct }: { office: ReturnType<typeof useOffice>; meet?: Row; onBook: () => void; onMove: (m: Row) => void; setAct: (a: ListAct) => void }) {
+export function OfficeMine({ office, meet, onBook, onMove, setAct }: { office: ReturnType<typeof useOffice>; meet?: Row; onBook: () => void; onMove: (m: Row) => void; setAct: (a: Act) => void }) {
   const st = office.st!;
   return <>
-    <SectionHead note={t('每次 {0} 分钟', { 0: meet?.minutes ?? st.minutes ?? '—' })} actions={meet?.can_move ? <><Mini onClick={() => onMove(meet)}>{t('改时间')}</Mini>
-      <Mini onClick={() => setAct({ title: t('取消这次 Office Hour'), submitLabel: t('取消预约'), danger: true, hint: bjAt(meet.starts_at), fields: [], run: () => rpc('office_cancel', { meet: meet.id }) })}>{t('取消')}</Mini></> : undefined}>Office Hour</SectionHead>
+    <SectionHead note={t('每次 {0} 分钟', { 0: meet?.minutes ?? st.minutes ?? '—' })} actions={meet?.can_move ? <><Button size="sm" onClick={() => onMove(meet)}>{t('改时间')}</Button>
+      <Button size="sm" onClick={() => setAct({ title: t('取消这次 Office Hour'), submitLabel: t('取消预约'), danger: true, hint: bjAt(meet.starts_at), fields: [], run: () => rpc('office_cancel', { meet: meet.id }) })}>{t('取消')}</Button></> : undefined}>Office Hour</SectionHead>
     {meet ? <Facts rows={[[t('时间'), bothTimes(meet.starts_at, [meet.host_place, meet.guest_place])], [t('与'), meet.host_name], [t('讨论什么'), officeWhat(meet)], [t('日历'), calText(meet)]]} />
-      : <Blank action={<Btn onClick={onBook}>{t('预约时间')}</Btn>}>{t('约{0}谈稿子，提前 {1} 小时以上，最远 {2} 天。', { 0: st.host_name ?? t('中心负责人'), 1: st.lead_hours, 2: st.window_days })}</Blank>}
+      : <Empty action={<Button onClick={onBook}>{t('预约时间')}</Button>}>{t('约{0}谈稿子，提前 {1} 小时以上，最远 {2} 天。', { 0: st.host_name ?? t('中心负责人'), 1: st.lead_hours, 2: st.window_days })}</Empty>}
   </>;
 }

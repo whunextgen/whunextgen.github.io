@@ -8,25 +8,20 @@ import { STEP_NAMES, yearAt } from '../../pages/BudgetYear';
 import { STAGE_TEXT } from '../../pages/Budget';
 import { BUDGET_STEPS, yearHref, topicHref } from '../../nav';
 import { qFY } from '../../token';
-import { day, money, num, pct, today } from '../../ui';
+import { day, money, num, pct, today } from '../../base';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
 import { useToolbar } from '../../app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Loading } from '../kit';
-import { DataTable } from '../table';
-import { PAGE } from '../more';
-import { Blank, Btn, SectionHead } from '../split';
-import { Group, GroupHead, GroupNone, GroupRow } from '../group';
 import { TodoRows, groupTodos } from '../requests/todos';
-import { Bar, Foot, Metric, StepStrip } from './kit';
 import { fundSpent } from './Funds';
+import { Bar, Button, DataTable, Empty, Foot, Group, GroupRow, Loading, Stats, PAGE, SectionHead, StepStrip } from '../kit';
 
 // 已用占核定。超出核定的：整条是已用，朱红到核定为止，后面深色一段是超出的，下面写明超了多少
 function UsedBar({ used, fixed }: { used: number; fixed: number }) {
-  if (used - fixed < 0.005) return <Bar value={used} max={fixed} className="mt-1.5 ml-auto w-20" label={t('已用占核定')} />;
+  if (used - fixed < 0.005) return <Bar value={used} max={fixed} className="mt-2 ml-auto w-20" label={t('已用占核定')} />;
   const at = (fixed / used) * 100;
-  return <><span role="progressbar" aria-label={t('已用占核定')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((used / fixed) * 100)} aria-valuetext={pct(used, fixed)} data-over="" className="mt-1.5 ml-auto flex h-1 w-20 gap-px overflow-hidden rounded-full">
+  return <><span role="progressbar" aria-label={t('已用占核定')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((used / fixed) * 100)} aria-valuetext={pct(used, fixed)} data-over="" className="mt-2 ml-auto flex h-1 w-20 gap-px overflow-hidden rounded-full">
     <span className="h-full bg-brand" style={{ width: `${at}%` }} /><span className="h-full flex-1 bg-foreground" /></span>
     <span className="mt-1 block text-small font-semibold text-foreground">{t('超 {0}（{1}）', { 0: money(used - fixed), 1: pct(used, fixed) })}</span></>;
 }
@@ -70,47 +65,47 @@ export function FinOverview({ me }: { me: Me }) {
 
   // 同一类合成一行，点开就地办；件数照实写
   const groups = groupTodos(todos), many = (n: number) => groups.length > n;
-  const todoRows = (n: number) => todos.length === 0 ? <GroupNone>{t('没有等财务办的事。')}</GroupNone> : <TodoRows me={me} groups={groups.slice(0, n)} reload={() => reload()} />;
+  const todoRows = (n: number) => todos.length === 0 ? <Empty plain>{t('没有等财务办的事。')}</Empty> : <TodoRows me={me} groups={groups.slice(0, n)} reload={() => reload()} />;
 
   if (mobile) {
     return (
-      <div className="pt-1 pb-6">
-        <GroupHead>{t('可用')}</GroupHead>
-        <Metric label={t('有效期内经费卡')} value={money(avail)} sub={soon.length ? <b className="font-semibold text-foreground">{t('{0} 张卡 60 天内到期', { 0: soon.length })}</b> : t('{0} 张经费卡', { 0: live.length })} onClick={() => go('/funds')} />
-        <GroupHead>{t('预算')}</GroupHead>
+      <div className="pt-4 pb-8">
+        <SectionHead>{t('可用')}</SectionHead>
+        <Stats className="grid-cols-1" items={[{ label: t('有效期内经费卡'), value: money(avail), sub: soon.length ? <b className="font-semibold text-foreground">{t('{0} 张卡 60 天内到期', { 0: soon.length })}</b> : t('{0} 张经费卡', { 0: live.length }), onClick: () => go('/funds') }]} />
+        <SectionHead>{t('预算')}</SectionHead>
         <Group><GroupRow role="button" tabIndex={0} onClick={() => go(yearHref(fy, ''))}>
           <span className="flex-1">{y ? t('{0} 年度 · 第 {1} 步 {2}', { 0: fy, 1: BUDGET_STEPS[Math.min(at, 8) - 1], 2: STEP_NAMES[BUDGET_STEPS[Math.min(at, 8) - 1]] }) : t('{0} 年度预算尚未启动', { 0: fy })}</span>
           {fixed > 0 && <span className="text-muted-foreground tabular-nums">{t('已用 {0}', { 0: pct(used, fixed) })}</span>}
         </GroupRow></Group>
-        <GroupHead right={todos.length > 0 ? t('共 {0} 件', { 0: todos.length }) : undefined}>{t('等你')}</GroupHead>
+        <SectionHead note={todos.length > 0 ? t('共 {0} 件', { 0: todos.length }) : undefined}>{t('等你')}</SectionHead>
         <Group>{todoRows(all ? groups.length : 3)}</Group>
-        {many(3) && !all && <div className="mt-3 [&_button]:min-h-11"><Btn onClick={() => setAll(true)}>{t('看全部 {0} 类', { 0: groups.length })}</Btn></div>}
+        {many(3) && !all && <div className="mt-3 [&_button]:min-h-11"><Button onClick={() => setAll(true)}>{t('看全部 {0} 类', { 0: groups.length })}</Button></div>}
       </div>
     );
   }
 
   return (
-    <div className="pt-3 pb-6">
-      <div className="grid gap-3 md:grid-cols-3">
-        <Metric label={t('有效期内可用')} value={money(avail)} onClick={() => go('/funds/cards')}
-          sub={soon.length ? <b className="font-semibold text-foreground">{t('{0} 张经费卡 · {1} 张 60 天内到期', { 0: live.length, 1: soon.length })}</b> : t('{0} 张经费卡 · 已承诺 {1}', { 0: live.length, 1: money(commit) })} />
-        <Metric label={fixed > 0 ? t('{0} 年度核定 · 已用 {1}', { 0: fy, 1: pct(used, fixed) }) : t('{0} 年度核定', { 0: fy })} value={fixed > 0 ? money(fixed) : '—'} bar={fixed > 0 ? [used, fixed] : undefined}
-          sub={fixed > 0 ? t('已用 {0}（已承诺 + 已入账）', { 0: money(used) }) : y ? STAGE_TEXT[y.stage] : t('尚未启动')} onClick={() => go(yearHref(fy, '07'))} />
-        <Metric label={t('项目额度剩余')} value={money(quota - spent)} sub={t('{0} 个项目 · 额度 {1}', { 0: funds.length, 1: money(quota) })} onClick={() => go('/funds')} />
-      </div>
+    <div className="pt-4 pb-8">
+      <Stats items={[
+        { label: t('有效期内可用'), value: money(avail), onClick: () => go('/funds/cards'),
+          sub: soon.length ? <b className="font-semibold text-foreground">{t('{0} 张经费卡 · {1} 张 60 天内到期', { 0: live.length, 1: soon.length })}</b> : t('{0} 张经费卡 · 已承诺 {1}', { 0: live.length, 1: money(commit) }) },
+        { label: fixed > 0 ? t('{0} 年度核定 · 已用 {1}', { 0: fy, 1: pct(used, fixed) }) : t('{0} 年度核定', { 0: fy }), value: fixed > 0 ? money(fixed) : '—', bar: fixed > 0 ? [used, fixed] : undefined,
+          sub: fixed > 0 ? t('已用 {0}（已承诺 + 已入账）', { 0: money(used) }) : y ? STAGE_TEXT[y.stage] : t('尚未启动'), onClick: () => go(yearHref(fy, '07')) },
+        { label: t('项目额度剩余'), value: money(quota - spent), sub: t('{0} 个项目 · 额度 {1}', { 0: funds.length, 1: money(quota) }), onClick: () => go('/funds') },
+      ]} />
 
-      <SectionHead actions={<Btn href={`#${yearHref(fy, '').replace(/^#/, '')}`}>{t('去预算')}</Btn>}>{t('{0} 年度预算', { 0: fy })}</SectionHead>
-      {y ? <StepStrip steps={steps} label={t('{0} 年度预算八步', { 0: fy })} /> : <Blank action={<Btn href={`#${yearHref(fy, '').replace(/^#/, '')}`}>{t('去预算')}</Btn>}>{t('{0} 年度预算尚未启动。', { 0: fy })}</Blank>}
+      <SectionHead actions={<Button href={`#${yearHref(fy, '').replace(/^#/, '')}`}>{t('去预算')}</Button>}>{t('{0} 年度预算', { 0: fy })}</SectionHead>
+      {y ? <StepStrip steps={steps} label={t('{0} 年度预算八步', { 0: fy })} /> : <Empty action={<Button href={`#${yearHref(fy, '').replace(/^#/, '')}`}>{t('去预算')}</Button>}>{t('{0} 年度预算尚未启动。', { 0: fy })}</Empty>}
       {next && <Foot>{t('{0} 年度：{1}{2}。', { 0: next.year, 1: STAGE_TEXT[next.stage], 2: next.stage === 'declare' ? t('，{0} 截止', { 0: day(next.due_date) }) : '' })}</Foot>}
 
-      <div className="grid gap-x-8 lg:grid-cols-2">
+      <div className="mt-8 grid gap-8 lg:grid-cols-2">
         <div>
-          <SectionHead note={todos.length || undefined} actions={many(8) ? <Btn onClick={() => setAll(!all)}>{all ? t('只看前 8 类') : t('看全部')}</Btn> : undefined}>{t('等财务办')}</SectionHead>
+          <SectionHead note={todos.length || undefined} actions={many(8) ? <Button onClick={() => setAll(!all)}>{all ? t('只看前 8 类') : t('看全部')}</Button> : undefined}>{t('等财务办')}</SectionHead>
           <Group>{todoRows(all ? groups.length : 8)}</Group>
         </div>
         <div>
           <SectionHead note={topics.length || undefined}>{t('课题')}</SectionHead>
-          {topics.length === 0 ? <Blank action={<Btn href="#/research">{t('看课题')}</Btn>}>{t('{0} 年度预算还没有核定到课题。', { 0: fy })}</Blank> : <DataTable page={PAGE} label={t('课题')} rows={topics} id={([id]) => id} href={([id]) => topicHref(id, 'spend')} initial={['fixed', 'desc']} cols={[
+          {topics.length === 0 ? <Empty action={<Button href="#/research">{t('看课题')}</Button>}>{t('{0} 年度预算还没有核定到课题。', { 0: fy })}</Empty> : <DataTable page={PAGE} label={t('课题')} rows={topics} id={([id]) => id} href={([id]) => topicHref(id, 'spend')} initial={['fixed', 'desc']} cols={[
             { key: 'name', label: t('课题'), main: true, cell: ([id]) => name(id), sort: ([id]) => name(id) },
             { key: 'used', label: t('已用'), right: true, cell: ([, v]) => <>{money(v.used)}<UsedBar used={v.used} fixed={v.fixed} /></>, sort: ([, v]) => v.used },
             { key: 'fixed', label: t('核定'), right: true, cell: ([, v]) => money(v.fixed), sort: ([, v]) => v.fixed }, { key: 'pct', label: t('执行率'), right: true, wide: true, cell: ([, v]) => pct(v.used, v.fixed), sort: ([, v]) => v.used / v.fixed },
@@ -119,7 +114,7 @@ export function FinOverview({ me }: { me: Me }) {
       </div>
 
       <SectionHead note={funds.length || undefined}>{t('项目')}</SectionHead>
-      {funds.length === 0 ? <Blank action={<Btn href="#/funds">{t('去项目')}</Btn>}>{t('还没有项目。')}</Blank> : <DataTable page={PAGE} label={t('项目')} rows={funds} id={(p) => p.id} href={(p) => `#/funds/${p.id}`} initial={['end', 'asc']} cols={[
+      {funds.length === 0 ? <Empty action={<Button href="#/funds">{t('去项目')}</Button>}>{t('还没有项目。')}</Empty> : <DataTable page={PAGE} label={t('项目')} rows={funds} id={(p) => p.id} href={(p) => `#/funds/${p.id}`} initial={['end', 'asc']} cols={[
         { key: 'name', label: t('项目'), main: true, cell: (p) => p.name, sort: (p) => p.name }, { key: 'quota', label: t('额度'), right: true, cell: (p) => (p.quota != null ? money(p.quota) : '—'), sort: (p) => (p.quota != null ? num(p.quota) : null) },
         { key: 'spent', label: t('实际花掉'), right: true, cell: (p) => money(fundSpent(p, data.cards).spent), sort: (p) => fundSpent(p, data.cards).spent },
         { key: 'left', label: t('剩余'), right: true, cell: (p) => <span className="text-foreground">{p.quota != null ? money(num(p.quota) - fundSpent(p, data.cards).spent) : '—'}</span>, sort: (p) => (p.quota != null ? num(p.quota) - fundSpent(p, data.cards).spent : null) },

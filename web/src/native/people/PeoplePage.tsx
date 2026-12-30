@@ -2,24 +2,19 @@
 // 「没填的」只列缺项的人，换成要填的几列，一格一格往下填。登录过还没有档案的账号，名单上方只写一行，点「处理」进 /people?show=accounts（AccountsPage）。老师在名单里，不算未安排。
 // 数据只取一次（people_list 一次给全），搜索、筛选在页面上做，看完一个人回来筛选还在；只看得到本人的，直接进本人的页。
 import { useEffect, useRef, useState } from 'react';
-import { rpc, type Me } from '../../api';
-import { can, day } from '../../ui';
+import { type Me } from '../../api';
+import { can, day } from '../../base';
 import { t } from '../../i18n';
 import { go } from '../../bridge';
 import { useToolbar } from '@/app/Toolbar';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Loading, Segmented, notify } from '../kit';
-import { ActHost, Primary, type ListAct } from '../list';
-import { Blank, Btn } from '../split';
-import { DataTable, PickBar, type Col } from '../table';
 import { AccountsLine, NativeAccounts } from './AccountsPage';
 import { addPerson, newFields } from './personActs';
 import { UnitAct, BatchButton, Cell, EDITS, EditHost, ResultLine, targetOf, textOf, type EditResult, type Open } from './edit';
 import { FilterButton, PickedLine, matches } from './Filter';
 import { ALL_PEOPLE } from './reads';
 import { CAMPUS, ROLES, byTopic, hit, modeLine, nameOf, personHref, studies, useRead, type PeopleList, type PersonPane, type PersonRow } from './data';
+import { type Act, ActHost, Button, type Col, DataTable, Empty, Loading, notify, PickBar, SearchBox, Segmented, Page } from '../kit';
 
 type Show = 'on' | 'none' | 'missing' | 'joining' | 'left' | 'ignored';
 const SHOWS: Show[] = ['on', 'none', 'missing', 'joining', 'left', 'ignored'];
@@ -45,7 +40,7 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
   // 「没填的」里填好的人先不收走，换一段再回来才收，不然填着填着行就跳了
   const stay = useRef(new Set<string>());
   useEffect(() => { stay.current = new Set(); }, [show]);
-  const [act, setAct] = useState<ListAct | null>(null);
+  const [act, setAct] = useState<Act | null>(null);
   const data = all.data, n = data?.counts;
   const reload = () => { all.reload(); if (show === 'ignored') ign.reload(); };
   // 只看得到本人的：旧地址里带着要看哪一段（入职、考核、离开）的，进本人那一段
@@ -54,18 +49,18 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
   const open = (k: Show) => { setPicked(new Set()); setResult(null); go(`#/people${k === 'on' ? '' : `?show=${k}`}`, true); };
   const setPicks = (f: string[]) => { kept = f; setPicks0(f); setPicked(new Set()); };
 
-  const add: ListAct = { title: t('登记人员'), submitLabel: t('登记'), hint: t('录用的人由录用自动建档，不用在这里登记。这里登记没有经过招聘的人，或补录早已离开的人。'),
+  const add: Act = { title: t('登记人员'), submitLabel: t('登记'), hint: t('录用的人由录用自动建档，不用在这里登记。这里登记没有经过招聘的人，或补录早已离开的人。'),
     fields: newFields(), run: async (v) => { const id = await addPerson(v); reload(); notify.ok(t('已登记')); go(personHref(id)); } };
   // 名单出来以后，趁空把「一个人」那一页的代码取好
   const ready = !!data;
   useEffect(() => { if (ready) { const h = setTimeout(() => { import('./PersonPage').catch(() => {}); }, 300); return () => clearTimeout(h); } }, [ready]);
   const accounts = want as string === 'accounts' && edit;
   useToolbar(accounts ? { title: t('待处理'), back: { label: t('名单'), href: '#/people' } } : { title: t('名单'), status: n ? [t('在岗 {n} 人', { n: n.on }), n.unassigned > 0 && t('{n} 人未安排', { n: n.unassigned })].filter(Boolean).join(' · ') : undefined,
-    primary: edit ? <Primary onClick={() => setAct(add)}>{t('登记人员')}</Primary> : undefined }, [n?.on, n?.unassigned, edit, accounts]);
+    primary: edit ? <Button main onClick={() => setAct(add)}>{t('登记人员')}</Button> : undefined }, [n?.on, n?.unassigned, edit, accounts]);
 
   if (data && accounts) return <NativeAccounts rows={data.rows} reload={reload} />;
   if (!data || self) return <Loading error={all.error} />;
-  if (data.scope === 'none') return <div className="mx-auto max-w-[880px] pt-4"><Blank action={<Btn href="#/">{t('回首页')}</Btn>}>{t('你的账号还没有对应的档案，请联系秘书确认。')}</Blank></div>;
+  if (data.scope === 'none') return <Page><Empty action={<Button href="#/">{t('回首页')}</Button>}>{t('你的账号还没有对应的档案，请联系秘书确认。')}</Empty></Page>;
 
   const lacks = (p: PersonRow) => { if (p.missing?.length) stay.current.add(p.id); return stay.current.has(p.id); };
   const base = show === 'ignored' ? ign.data?.rows ?? [] : data.rows.filter((p) => (show === 'on' ? p.status === 'active' || p.status === 'offroll' : show === 'none' ? p.unassigned : show === 'missing' ? lacks(p) : show === 'joining' ? p.status === 'onboarding' : p.status === 'left'));
@@ -105,22 +100,22 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
   const chips = onNow ? picks : [], filtered = !!(q.trim() || chips.length);
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-4 pt-4 pb-8">
+    <Page wide className="space-y-4">
       {edit && show !== 'ignored' && <AccountsLine rows={data.rows} />}
       {chosen.length > 0 ? <PickBar n={chosen.length} onClear={() => setPicked(new Set())}><BatchButton people={chosen.map(targetOf)} director={director} onDone={(r) => { setPicked(new Set()); setPicking(false); setResult(r); }} /></PickBar> : <div className="flex flex-wrap items-center gap-2">
-        {show === 'ignored' ? <div className="flex items-center gap-2"><Btn onClick={() => open('on')}>{t('回到名单')}</Btn><span className="text-sub text-muted-foreground">{t('已忽略的登录账号')}</span></div>
+        {show === 'ignored' ? <div className="flex items-center gap-2"><Button onClick={() => open('on')}>{t('回到名单')}</Button><span className="text-sub text-muted-foreground">{t('已忽略的登录账号')}</span></div>
           : <Segmented value={show} onChange={open} label={t('按状态看')} className="max-md:w-full" options={[['on', t('在岗 {n}', { n: n?.on ?? 0 })], ['none', t('未安排 {n}', { n: n?.unassigned ?? 0 })], ...(edit && (n?.missing || show === 'missing') ? [['missing', t('没填的 {n}', { n: n?.missing ?? 0 })] as [Show, string]] : []), ['joining', t('待入职 {n}', { n: n?.onboarding ?? 0 })], ['left', t('已离开 {n}', { n: n?.left ?? 0 })]]} />}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-md:w-full max-md:flex-none max-md:flex-wrap">
-          <Input type="search" className="h-8 min-w-0 max-md:w-full max-md:flex-none md:max-w-64" aria-label={t('搜索人员')} placeholder={t('搜姓名、学校、导师、课题')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <SearchBox className="h-8 max-md:w-full md:w-64" label={t('搜索人员')} placeholder={t('搜姓名、学校、导师、课题')} value={q} onChange={setQ} />
           {onNow && <Segmented value={by} onChange={setBy} label={t('怎么列')} className="shrink-0 max-md:w-auto max-md:shrink max-md:flex-1" options={[['', t('按人')], ['topic', t('按课题')]]} />}
           {onNow && <FilterButton on={picks} set={setPicks} count={rows.length} />}
-          {mobile && able.length > 1 && <Button type="button" variant="secondary" onClick={() => { setPicking(!picking); setPicked(new Set()); }}>{picking ? t('完成') : t('选择')}</Button>}
+          {mobile && able.length > 1 && <Button onClick={() => { setPicking(!picking); setPicked(new Set()); }}>{picking ? t('完成') : t('选择')}</Button>}
         </div>
       </div>}
       {result && <ResultLine r={result} onClose={() => setResult(null)} />}
       <PickedLine on={chips} set={setPicks} count={rows.length} />
       {show === 'ignored' && !ign.data ? <Loading error={ign.error} rows={2} />
-        : rows.length === 0 ? <Blank action={filtered ? <Btn onClick={() => { setQ(''); setPicks([]); }}>{t('清掉筛选')}</Btn> : show === 'joining' ? <Btn href="#/recruit">{t('看招聘')}</Btn> : show !== 'on' ? <Btn onClick={() => open('on')}>{t('看在岗的人')}</Btn> : edit ? <Btn onClick={() => setAct(add)}>{t('登记人员')}</Btn> : undefined}>{filtered ? t('没有匹配的人。') : empty[show]}</Blank>
+        : rows.length === 0 ? <Empty action={filtered ? <Button onClick={() => { setQ(''); setPicks([]); }}>{t('清掉筛选')}</Button> : show === 'joining' ? <Button href="#/recruit">{t('看招聘')}</Button> : show !== 'on' ? <Button onClick={() => open('on')}>{t('看在岗的人')}</Button> : edit ? <Button onClick={() => setAct(add)}>{t('登记人员')}</Button> : undefined}>{filtered ? t('没有匹配的人。') : empty[show]}</Empty>
         : <DataTable key={show + by} groups={topical ? byTopic(rows).map((g) => ({ ...g, act: director && g.unit ? <><UnitAct unit={g.unit} what="owner" /><UnitAct unit={g.unit} what="topic" /></> : undefined })) : undefined} rows={rows} cols={cols} id={(p) => p.id} href={(p) => personHref(p.id)} label={t('人员名单')}
           pick={edit && able.length > 0 ? { on: picked, set: setPicked, can: (k) => ableIds.has(k), name: (k) => rows.find((p) => p.id === k)?.name ?? '', phone: picking } : undefined}
           phone={(p, g) => ({ title: name(p), sub: <><span className="block">{[p.rank_label, ...(onNow ? [nameOf(ROLES, p.role), p.enroll_year && t('{0} 级', { 0: p.enroll_year }), nameOf(CAMPUS, p.campus), modeLine(p)] : [])].filter(Boolean).join(' · ')}</span>{topical ? <>{p.report_to && <span className="block">{t('汇报给{0}', { 0: p.report_to.name })}</span>}{also(p, g) && <span className="block">{t('也在：{0}', { 0: also(p, g) })}</span>}</> : p.units.length > 0 && <span className="block">{unitCell(p)}</span>}</> })} />}
@@ -128,6 +123,6 @@ export function NativePeople({ me, query }: { me: Me; query: string }) {
       {edit && show === 'on' && !filtered && <a href="#/people?show=ignored" className="inline-block px-1 text-sub text-muted-foreground hover:text-foreground">{t('已忽略的登录账号')}</a>}
       <EditHost open={cell} onClose={() => setCell(null)} />
       <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
-    </div>
+    </Page>
   );
 }

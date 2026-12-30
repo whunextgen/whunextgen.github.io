@@ -4,17 +4,15 @@
 //   DoForm   一件事的填写：入账的凭证号在最前，日期、金额先填好，经费卡和科目写明
 //   DoSheet  单据页用的同一张单子
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 import { rpc, subjectsOf, useViews, type CardPick, type Req, type Subject } from '../../api';
-import { money, num } from '../../ui';
+import { money, num } from '../../base';
 import { t } from '../../i18n';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-import { FormSheet, notify } from '../kit';
 import { MiniForm } from '../finance/cell';
-import type { FinAct } from '../finance/kit';
 import { keepPostedOn, postedOn } from './acts';
+import { type DoAct, Button, FormSheet, notify, CellButton } from '../kit';
 
 export type Close = (said?: ReactNode, then?: () => void) => void;
 /** col：同一列里上下键走，办完落到下一行。children 点开才算 */
@@ -26,15 +24,14 @@ export function InPlace({ col, label, title, face, btn, right, wide, className, 
   // 先找下面同一件事的（核对完落到下一张待核对的），免得连着按回车时办成了别的事
   const land = () => { const xs = all(), i = at.current ? xs.indexOf(at.current) : -1, same = xs.find((x, k) => k > i && x.textContent === at.current?.textContent); if (next.current && i >= 0) ((btn ? same : undefined) ?? xs[i + 1] ?? xs[i - 1] ?? xs[i]).focus(); else at.current?.focus(); next.current = false; };
   const close: Close = (said, then) => { next.current = said != null; setOpen(false); if (said != null) notify.ok(said); if (mobile) setTimeout(land, 0); then?.(); };
-  const button = <button ref={at} type="button" data-fin-cell={col} aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
-    onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); } }}
-    className={cn(btn ? '-my-1 ml-auto flex min-h-7 w-fit items-center justify-center rounded-lg bg-[var(--zz-fill)] px-2.5 text-sub font-medium whitespace-nowrap text-foreground hover:bg-[var(--zz-fill-2)] max-md:my-0 max-md:min-h-11 max-md:px-3.5'
-      : cn('-mx-2 -my-1 block min-h-7 w-[calc(100%+1rem)] rounded-md px-2 py-1 hover:bg-[var(--zz-fill-2)] focus-visible:bg-[var(--zz-fill-2)] max-md:min-h-11', right ? 'text-right tabular-nums' : 'text-left'), open && 'bg-[var(--zz-fill-2)]', className)}>{face}</button>;
+  const on = { ref: at, 'data-fin-cell': col, 'aria-label': label, 'aria-haspopup': 'dialog' as const, 'aria-expanded': open, onClick: (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); setOpen(true); },
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); } } };
+  const button = btn ? <Button {...on} size="sm" className={cn('-my-1 ml-auto flex max-md:my-0', className)}>{face}</Button> : <CellButton {...on} on={open} right={right} className={className}>{face}</CellButton>;
   // 按住回车不放时不连着办下去
   const held = (e: React.KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
   if (mobile) return <>{button}<FormSheet open={open} onClose={() => setOpen(false)} title={title}><div className="pt-1 pb-2">{open && children(close)}</div></FormSheet></>;
   return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild>{button}</PopoverAnchor>
-    {open && <PopoverContent align={right || btn ? 'end' : 'start'} aria-label={title} className={cn('gap-3 rounded-xl p-3.5 text-left whitespace-normal', wide ? 'w-96' : 'w-80')} onClick={(e) => e.stopPropagation()} onKeyDownCapture={held} onCloseAutoFocus={(e) => { e.preventDefault(); land(); }}>
+    {open && <PopoverContent align={right || btn ? 'end' : 'start'} aria-label={title} className={cn('gap-3 rounded-xl p-4 text-left whitespace-normal', wide ? 'w-96' : 'w-80')} onClick={(e) => e.stopPropagation()} onKeyDownCapture={held} onCloseAutoFocus={(e) => { e.preventDefault(); land(); }}>
       <p className="text-sub font-semibold">{title}</p>{children(close)}</PopoverContent>}</Popover>;
 }
 
@@ -46,7 +43,7 @@ function Where({ r }: { r: Req }) {
 }
 
 /** 填写一件事。r 给了而且是入账的，用入账的写法 */
-export function DoForm({ act, r, onDone }: { act: FinAct; r?: Req; onDone: () => void }) {
+export function DoForm({ act, r, onDone }: { act: DoAct; r?: Req; onDone: () => void }) {
   const asked = useRef(false), post = r && act.label === t('入账');
   // 没有要填的，焦点直接在按钮上，回车就办
   const box = useRef<HTMLDivElement>(null), bare = act.fields.length === 0;
@@ -64,22 +61,22 @@ export function DoForm({ act, r, onDone }: { act: FinAct; r?: Req; onDone: () =>
 }
 
 /** 行里的主操作。turns 是同一张小单子里的退回、驳回 */
-export function RowAct({ name, act, turns = [], r, reload }: { name: string; act: FinAct; turns?: FinAct[]; r?: Req; reload: () => void }) {
+export function RowAct({ name, act, turns = [], r, reload }: { name: string; act: DoAct; turns?: DoAct[]; r?: Req; reload: () => void }) {
   const title = `${act.label}${t('：')}${name}`;
   return <InPlace col="act" btn label={title} title={title} face={act.label}>{(close) => <Body act={act} turns={turns} r={r} close={(l) => close(t('已办：{0}', { 0: `${name}，${l}` }), reload)} />}</InPlace>;
 }
-function Body({ act, turns, r, close }: { act: FinAct; turns: FinAct[]; r?: Req; close: (label: string) => void }) {
-  const [at, setAt] = useState<FinAct>(act), back = at !== act;
-  return <div className="space-y-2.5">
+function Body({ act, turns, r, close }: { act: DoAct; turns: DoAct[]; r?: Req; close: (label: string) => void }) {
+  const [at, setAt] = useState<DoAct>(act), back = at !== act;
+  return <div className="space-y-3">
     {back && <p className="text-sub font-medium">{at.title}</p>}
     <DoForm key={at.label} act={at} r={r} onDone={() => close(at.label)} />
-    {(back || turns.length > 0) && <div className="flex flex-wrap gap-2">{back ? <Button type="button" variant="secondary" className="max-md:h-11" onClick={() => setAt(act)}>{t('返回')}</Button>
-      : turns.map((x) => <Button key={x.label} type="button" variant="secondary" className="max-md:h-11" onClick={() => setAt(x)}>{x.label}</Button>)}</div>}
+    {(back || turns.length > 0) && <div className="flex flex-wrap gap-2">{back ? <Button onClick={() => setAt(act)}>{t('返回')}</Button>
+      : turns.map((x) => <Button key={x.label} onClick={() => setAt(x)}>{x.label}</Button>)}</div>}
   </div>;
 }
 
 /** 单据页上的同一张单子 */
-export function DoSheet({ act, r, onClose, onDone }: { act: FinAct; r?: Req; onClose: () => void; onDone: () => void }) {
+export function DoSheet({ act, r, onClose, onDone }: { act: DoAct; r?: Req; onClose: () => void; onDone: () => void }) {
   return <FormSheet open onClose={onClose} title={act.title}><div className="pt-1 pb-2"><DoForm act={act} r={r} onDone={() => { onClose(); onDone(); }} /></div></FormSheet>;
 }
 
@@ -98,9 +95,3 @@ function MoveForm({ r, onDone }: { r: Req; onDone: () => void }) {
     hint={t('{what}。目标经费卡须允许该类支出、可用额度充足，且预计入账日不晚于其单据截止日。', { what: `${t('学校退回：{0}', { 0: r.return_note ?? '—' })}` })}
     save={async (v) => { const [card_id, subject_id] = v.target.split('|'); await rpc('move_request', { id: r.id, card_id, subject_id }); onDone(); }} />;
 }
-
-/** 手机列表的一行：左边点进去看，右边一个办理按钮 */
-export const PhoneRow = ({ href, title, sub, act }: { href?: string; title: ReactNode; sub?: ReactNode; act: ReactNode }) => {
-  const body = <><span className="block text-body">{title}</span>{sub != null && <span className="mt-0.5 block text-small text-muted-foreground tabular-nums">{sub}</span>}</>;
-  return <div className="flex min-h-14 items-center gap-2 pr-2.5">{href ? <a href={href} className="min-w-0 flex-1 py-2.5 pl-3.5">{body}</a> : <span className="min-w-0 flex-1 py-2.5 pl-3.5">{body}</span>}<span className="shrink-0">{act}</span></div>;
-};

@@ -5,15 +5,15 @@ import { go } from '../../bridge';
 import { body as legacyBody } from '../../merged';
 import { itemHref, itemTabs } from '../../nav';
 import { t } from '../../i18n';
-import { Blank, Btn } from '../split';
-import { FinTabs } from '../finance/kit';
 import { SectionTab } from '../finance/TopActs';
 import { NativeAdmin } from './AdminPage';
 import { NativeAudit, NativeParams } from './ParamsPage';
+import { Button, Empty } from '../kit';
+import { FinTabs } from '../finance/kit';
 
 export function NativeSettings({ me, inTopic, tab: tab0, arg }: { me: Me; inTopic: boolean; tab: string; arg: string }) {
   const tabs = itemTabs('admin', me, inTopic, tab0), tab = tabs.some(([k]) => k === tab0) ? tab0 : tabs[0]?.[0];
-  if (tab == null) return <Blank action={<Btn href="#/">{t('回首页')}</Btn>}>{t('没有可看的栏。')}</Blank>;
+  if (tab == null) return <Empty action={<Button href="#/">{t('回首页')}</Button>}>{t('没有可看的栏。')}</Empty>;
   return (
     <FinTabs tabs={tabs.map(([k, l]) => [k || '_', l])} value={tab || '_'} onChange={(k) => go(itemHref('admin', k === '_' ? '' : k), true)} label={t('{0}的栏', { 0: t('设置') })}>
       <div role="tabpanel" key={tab}>

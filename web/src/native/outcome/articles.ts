@@ -1,7 +1,7 @@
 // 稿件：同一篇的各轮投稿、里程碑和成果归成一条，研究单元页「投稿和成果」和成果页共用；成果页再按研究单元归成一行（unitRows）。
 // 归法：同一研究单元、同一类（本稿 / 前作）里，题目相同、投同一会议或写明是上一轮重投的，算同一篇；成果和里程碑按挂的投稿归进去，没有投稿的（如期刊录用）自成一篇。
 import type { Achievement, Milestone, Submission } from '../../api';
-import { day } from '../../ui';
+import { day } from '../../base';
 import { t } from '../../i18n';
 import { SUB_STATUS } from '../../review';
 import { cycleText, kindText, sortDesc } from '../../milestones';

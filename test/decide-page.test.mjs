@@ -10,7 +10,7 @@ eq(bjDate('2026-12-23T22:49:00.000Z'), '2026-12-24', '北京早上 6 点 49 分�
 eq(bjDate('2026-12-23T15:59:59Z'), '2026-12-23'); eq(bjDate('2026-12-23T16:00:00Z'), '2026-12-24', '零点起算第二天');
 eq(bjDate('2026-12-23 22:49:00.123+00'), '2026-12-24'); eq(bjDate('2026-12-24T06:49:00+08:00'), '2026-12-24'); eq(bjDate('2026-12-31T20:00:00Z'), '2027-01-01', '跨年');
 eq(bjDate('2026-12-23'), '2026-12-23', '只有日期的原样'); eq(bjDate('2026-12-23T00:00:00.000Z'), '2026-12-23', '日期列按零点传来的不变'); eq(bjDate('2026-12-23T22:00:00'), '2026-12-23', '不带时区的原样');
-assert.match(readFileSync('web/src/ui.tsx', 'utf8'), /export const day = .*bjDate\(v\)/); n++;
+assert.match(readFileSync('web/src/base.ts', 'utf8'), /export const day = .*bjDate\(v\)/); n++;
 
 // ---------- 二、材料 ----------
 const m = (kind, body, proposer_name = '虚构提交人') => materialOf({ kind, body, proposer_name });

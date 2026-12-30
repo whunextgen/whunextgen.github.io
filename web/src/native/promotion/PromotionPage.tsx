@@ -7,12 +7,9 @@ import { rpc, useViews, view, type Achievement, type Me } from '../../api';
 import { t } from '../../i18n';
 import { unitHref } from '../../unitBasics';
 import { CH, CH_OPTIONS, SITE, ST, arr, btnCheck, editText, feishuText, labels, noticeArgs, noticeFields, siteArgs, siteFields, when, type PromoOfAch, type RawRow, type Row, type Setting } from '../../pages/Promotion';
-import { Loading } from '../kit';
-import { Group } from '../group';
-import { ActHost, type ListAct } from '../list';
-import { Blank, Btn, Facts, PaneHead } from '../split';
-import { ActRow, DirPage, Main, Mini, Side, type DirGroup } from '../dir';
 import { FileFacts, PromoFiles, fileBag, filesReady, type PromoFile } from './files';
+import { type Act, ActHost, Button, Empty, Facts, Group, Loading, PaneHead, ListRow } from '../kit';
+import { type DirGroup, DirPage } from '../dir';
 
 // lead：这一份此刻该办的那一步，放到主操作上
 interface PaneAct { label: string; onClick: () => void; lead?: boolean }
@@ -23,13 +20,13 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
   const director = me.role === 'director', fromId = arg === 'from' ? more : '';
   const { data, error, reload } = useViews<{ rows: RawRow[]; setting: Setting[]; achs: Achievement[]; promo: PromoOfAch[]; files: PromoFile[] }>({ rows: ['promotion'], setting: ['promotion_setting'], achs: ['achievement'], promo: ['promotion_of_achievement'], files: ['promotion_file'] });
   const [people, setPeople] = useState<[string, string][]>([]);
-  const [act, setAct] = useState<ListAct | null>(null);
+  const [act, setAct] = useState<Act | null>(null);
   // 人员名单只有中心负责人会用到；别的角色请求会因权限不足失败，不放进同一批
   useEffect(() => { if (director) view<{ id: string; name: string; active: boolean }>('users').then((u) => setPeople(u.filter((x) => x.active).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x) => [x.id, x.name]))).catch(() => setPeople([])); }, [director]);
 
   // 申请、修改后重新提交
   const filesOf = (r?: Row) => (data?.files ?? []).filter((f) => r && f.promotion_id === r.id).sort((a, b) => a.sort - b.sort);
-  const apply = (r?: Row, from?: Achievement): ListAct => { const bag = fileBag(filesOf(r)); return { title: r ? t('修改后重新提交（第 {form} 号）', { form: r.seq }) : t('申请组内宣传'), submitLabel: t('提交'),
+  const apply = (r?: Row, from?: Achievement): Act => { const bag = fileBag(filesOf(r)); return { title: r ? t('修改后重新提交（第 {form} 号）', { form: r.seq }) : t('申请组内宣传'), submitLabel: t('提交'),
     hint: r?.note ? t('上次退回的意见：{note}', { note: r.note }) : from ? t('挂在成果：{0}「{1}」。内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。', { 0: from.code, 1: from.title }) : t('内容连同通知原文一起送给审批人；没有现成通知的，审批人起草后给你看。'),
     fields: [{ name: 'content', label: t('要宣传的内容（做什么、面向谁、希望达到什么效果）'), type: 'area', value: r?.content ?? (from ? t('{0}（{1}）的成果宣传', { 0: from.title, 1: from.venue ?? from.year ?? from.code }) : '') },
       { name: 'has_notice', label: t('通知已经写好了'), type: 'check', value: r?.has_notice ? 'true' : 'false' }, { name: 'notice', label: t('通知原文（写好了才填）'), type: 'area', required: false, value: r?.notice ?? '' },
@@ -43,7 +40,7 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
       // 申请已经交上、只是附件没挂上的：再点一次只补附件，不会交成两份
       bag.seq ??= (await rpc('submit_promotion', args)) as number;
       if (files) await rpc('set_promotion_files', { seq: bag.seq, files }).catch((e) => { throw new Error(t('第 {seq} 号申请已提交，附件没有挂上：{err}。再点一次「提交」只补附件。', { seq: bag.seq ?? '', err: (e as Error).message })); }); } }; };
-  const direct: ListAct = { title: t('直接发通知'), submitLabel: t('发到中心全员群'), hint: t('审批人和中心负责人可以直接发，不用走申请。正则以卡片发到中心全员群，发出后可以在这条通知里修改。'),
+  const direct: Act = { title: t('直接发通知'), submitLabel: t('发到中心全员群'), hint: t('审批人和中心负责人可以直接发，不用走申请。正则以卡片发到中心全员群，发出后可以在这条通知里修改。'),
     fields: [...noticeFields(undefined, false), { name: 'text', label: t('正文'), type: 'area' }, { name: 'at_all', label: t('@所有人'), type: 'check', value: 'false' }],
     run: (v) => { const bad = btnCheck(v); return bad ? fail(bad) : rpc('post_promotion_notice', { text: v.text, ...noticeArgs(v), at_all: v.at_all === 'true' }); } };
   // 从成果进来：找到那项成果就带进申请表
@@ -61,7 +58,7 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
 
   // ---------- 一份能办的事 ----------
   const actsOf = (r: Row): PaneAct[] => {
-    const go = (label: string, a: ListAct, lead?: boolean): PaneAct => ({ label, lead, onClick: () => setAct(a) }), seq = r.seq, web = r.channels.includes('website');
+    const go = (label: string, a: Act, lead?: boolean): PaneAct => ({ label, lead, onClick: () => setAct(a) }), seq = r.seq, web = r.channels.includes('website');
     const sent = !!r.published.feishu && (r.feishu_state === 'sent' || r.feishu_state === 'queued'), pending = r.can_decide && r.status === 'pending';
     return [
       ...(pending && !r.has_notice ? [go(r.draft ? t('改稿') : t('写稿'), { title: t('给第 {seq} 号写稿', { seq }), submitLabel: t('保存稿子'), hint: t('申请人在自己的申请里看得到这份稿子。通过时也可以直接改定稿。'),
@@ -108,19 +105,19 @@ export function NativePromotion({ me, route }: { me: Me; route: string }) {
     { label: director || canNotice ? t('其他') : undefined, items: [...(canNotice ? [{ key: 'log', label: t('群通知记录'), href: '#/tasks/notice' }] : []), ...(director ? [{ key: 'set', label: t('审批人'), value: setting?.approver_name ?? t('未设置'), href: '#/promotion/set' }] : [])] }];
   const r = arg && arg !== 'from' ? rows.find((x) => String(x.seq) === arg) : mobile ? undefined : first;
   const acts = r ? actsOf(r) : [], lead = acts.find((x) => x.lead);
-  const approver: ListAct = { title: t('组内宣传的审批人'), submitLabel: t('保存'), hint: t('申请人提交后，正则私信这位审批人。不设或审批人已停用时，由中心负责人审批。改成自己就是本人审批。'),
+  const approver: Act = { title: t('组内宣传的审批人'), submitLabel: t('保存'), hint: t('申请人提交后，正则私信这位审批人。不设或审批人已停用时，由中心负责人审批。改成自己就是本人审批。'),
     fields: [{ name: 'user', label: t('审批人'), options: people, value: setting?.approver_id ?? '', required: false }], run: (v) => rpc('set_promotion_approver', { user: v.user || null }) };
-  const none = <Blank>{t('还没有宣传申请。')}</Blank>;
+  const none = <Empty>{t('还没有宣传申请。')}</Empty>;
   return <>
     <DirPage title={t('组内宣传')} home="#/promotion" groups={groups} value={arg && arg !== 'from' ? arg : null} first={first ? String(first.seq) : 'none'} deps={[data, people, r?.seq, lead?.label, canNotice]}
       status={todo.length > 0 ? t('{0} 份等我处理', { 0: todo.length }) : setting?.approver_active ? t('审批人 {0}', { 0: setting.approver_name ?? '' }) : t('由中心负责人审批')}
-      group={<>{canNotice && !(mobile && r) && <Side onClick={() => setAct(direct)}>{t('发通知')}</Side>}{lead && !mobile && <Side onClick={() => setAct(apply())}>{t('申请')}</Side>}</>}
-      primary={lead ? <Main onClick={lead.onClick}>{lead.label}</Main> : mobile && r ? undefined : <Main onClick={() => setAct(apply())}>{t('申请组内宣传')}</Main>}
+      group={<>{canNotice && !(mobile && r) && <Button kind="quiet" onClick={() => setAct(direct)}>{t('发通知')}</Button>}{lead && !mobile && <Button kind="quiet" onClick={() => setAct(apply())}>{t('申请')}</Button>}</>}
+      primary={lead ? <Button main onClick={lead.onClick}>{lead.label}</Button> : mobile && r ? undefined : <Button main onClick={() => setAct(apply())}>{t('申请组内宣传')}</Button>}
       top={!first ? none : undefined}>
       {(k) => (k === 'none' ? none
-        : k === 'set' && director ? <div><PaneHead title={t('审批人')} /><Group><ActRow title={setting?.approver_name ?? t('未设置')} sub={[setting?.approver_name && !setting.approver_active && t('账号已停用，改由中心负责人审批'), setting?.updated_by_name && t('{0} {1} 设定', { 0: setting.updated_by_name, 1: when(setting.updated_at) })].filter(Boolean).join(' · ')}><Mini onClick={() => setAct(approver)}>{t('更换')}</Mini></ActRow></Group></div>
-        : r ? <div key={r.seq}><PaneHead title={name(r)} sub={ST[r.status][0]} actions={acts.some((x) => !x.lead) && acts.filter((x) => !x.lead).map((x) => <Btn key={x.label} onClick={x.onClick}>{x.label}</Btn>)} /><Facts rows={factsOf(r)} /></div>
-        : <Blank action={<Btn href="#/promotion">{t('看全部申请')}</Btn>}>{t('没有这一份，可能已撤回。')}</Blank>)}
+        : k === 'set' && director ? <div><PaneHead title={t('审批人')} /><Group><ListRow title={setting?.approver_name ?? t('未设置')} sub={[setting?.approver_name && !setting.approver_active && t('账号已停用，改由中心负责人审批'), setting?.updated_by_name && t('{0} {1} 设定', { 0: setting.updated_by_name, 1: when(setting.updated_at) })].filter(Boolean).join(' · ')}><Button size="sm" onClick={() => setAct(approver)}>{t('更换')}</Button></ListRow></Group></div>
+        : r ? <div key={r.seq}><PaneHead title={name(r)} sub={ST[r.status][0]} actions={acts.some((x) => !x.lead) && acts.filter((x) => !x.lead).map((x) => <Button key={x.label} onClick={x.onClick}>{x.label}</Button>)} /><Facts rows={factsOf(r)} /></div>
+        : <Empty action={<Button href="#/promotion">{t('看全部申请')}</Button>}>{t('没有这一份，可能已撤回。')}</Empty>)}
     </DirPage>
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </>;

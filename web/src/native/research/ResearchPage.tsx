@@ -2,30 +2,20 @@
 // 目录一栏按课题列出全部研究单元（状态、本期阶段稿、最近里程碑），不列预算；数据取 api.research_unit 等，与旧页面（pages/Research.tsx）相同。
 // 研究单元申请（UnitApplySeg）12-23 起按列表页重做，表单、权限和接口与旧组件共用。
 import { useEffect, useState, type ReactNode } from 'react';
-import { cn } from 'cn';
-import { ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useViews, type Me, type Project, type ProjectTag, type ResearchUnit, type UnitApply } from '../../api';
 import { hostsUnits } from '../../hosts';
-import { can, day } from '../../ui';
+import { can, day } from '../../base';
 import { UNIT_STATUS, unitHref } from '../../unitBasics';
 import { ProjectEditDialog } from '../../pages/Projects';
 import { milestone, RESEARCH_TAB_NAMES } from '../../pages/Research';
 import { t, tn } from '../../i18n';
-import { go as navigate } from '../../bridge';
 import { onPost } from '../../lens';
 import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../../nav';
 import { Legacy } from '@/components/legacy';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToolbar } from '@/app/Toolbar';
-import { Empty, Loading, StatusBadge } from '../kit';
-import { PageSegs, Primary } from '../list';
 import { UnitApplySeg } from './UnitApplySeg';
+import { Button, CheckLine, DataTable, Empty, Foot, Group, ListRow, Loading, Note, PageSegs, SectionHead, Segmented, Status, Tag, toneOf } from '../kit';
 
 type DirFilter = 'active' | 'mine' | 'missing';
 const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
@@ -35,21 +25,15 @@ const TONE: Record<string, string> = { applying: 'warn', active: 'ok', ended: ''
 const path = (href: string) => href.replace(/^#/, '');
 
 // 研究单元的状态徽标（与 unitBasics 的 UnitStatusBadge 同样的字和颜色）
-export const UnitStatus = ({ s }: { s: ResearchUnit['unit_status'] | null | undefined }) => (s ? <StatusBadge tone={TONE[s]}>{UNIT_STATUS[s]}</StatusBadge> : null);
+export const UnitStatus = ({ s }: { s: ResearchUnit['unit_status'] | null | undefined }) => (s ? <Status tone={toneOf(TONE[s])}>{UNIT_STATUS[s]}</Status> : null);
 export const Dash = () => <span className="text-muted-foreground">—</span>;
-export const Hint = ({ children, className }: { children: ReactNode; className?: string }) => <p className={cn('max-w-[96ch] text-xs leading-relaxed text-muted-foreground', className)}>{children}</p>;
-
-// 一个研究单元本期的阶段稿（窄屏卡片用）
-export function UnitWeek({ u }: { u: ResearchUnit }) {
-  if (u.unit_status !== 'active') return null;
-  return u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><StatusBadge tone="ok">{t('阶段稿已交')}</StatusBadge></a> : <StatusBadge>{t('阶段稿未交')}</StatusBadge>;
-}
+export const Hint = ({ children, className }: { children: ReactNode; className?: string }) => <p className={cn('max-w-[96ch] text-small text-muted-foreground', className)}>{children}</p>;
 
 export function NativeResearch({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?: ResearchTab; arg?: string }) {
   const [tab, setTab] = useState<ResearchTab>(tab0);
   const [sub, setSub] = useState(arg);
   const go = (k: ResearchTab, a = '') => { setTab(k); setSub(a); history.replaceState(history.state, '', path(researchHref(k, a))); };
-  useToolbar({ primary: <Primary onClick={() => go('apply', 'new')}>{t('申请研究单元')}</Primary> }, []);
+  useToolbar({ primary: <Button main onClick={() => go('apply', 'new')}>{t('申请研究单元')}</Button> }, []);
   return (
     <>
       <div className="pt-4"><PageSegs value={tab} onChange={(k) => go(k)} options={RESEARCH_TABS.map((k): [ResearchTab, string] => [k, RESEARCH_TAB_NAMES[k]])} label={t('研究目录的分段')} /></div>
@@ -69,9 +53,7 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   useEffect(() => { if (focusEnded) setShowEnded(true); }, [focusEnded]);
   useEffect(() => {
     if (!data || !focus) return;
-    // 窄屏和宽屏各有一份（卡片 / 表格），定位到看得见的那一个
-    const el = [...document.querySelectorAll<HTMLElement>(`[data-unit="${focus}"]`)].find((x) => x.offsetParent !== null);
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    document.querySelector<HTMLElement>(`[data-id="${focus}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [data, focus, showEnded]);
   if (!data) return <Loading error={error} />;
   const staff = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate');
@@ -99,89 +81,52 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   const none = f === 'mine' ? t('本人不在任何研究单元里。去哪个研究单元由中心负责人安排，也可以申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。');
   return (
     <>
-      <p className="mb-4 max-w-[80ch] text-[13px] text-muted-foreground">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a className="text-foreground underline underline-offset-2" href="/s-finance">{t('财务')}</a> })}</p>
-      {todo > 0 && <Alert className="mb-4 border-warn/30 bg-warn/5"><AlertDescription className="text-foreground">{tn('有 {n} 份研究单元申请等你办理，在「{0}」一栏里同意、退回或核对。', { n: todo, 0: <a className="font-medium text-brand underline underline-offset-2" href={path(researchHref('apply'))}>{t('研究单元申请')}</a> })}</AlertDescription></Alert>}
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 md:mx-0 md:px-0">
-          <ToggleGroup type="single" variant="outline" size="sm" value={f} onValueChange={(v) => v && pick(v as DirFilter)} aria-label={t('筛选')}>
-            {FILTERS.filter(([k]) => k === f || (k === 'missing' ? onPost(me) || data.projects.some((p) => p.layer === 'big' && p.owner_id === me.id) : k !== 'mine' || data.units.some((u) => u.mine))).map(([k, label]) => <ToggleGroupItem key={k} value={k} className="px-3 data-[state=on]:bg-brand-soft data-[state=on]:text-brand">{label}</ToggleGroupItem>)}
-          </ToggleGroup>
-        </div>
-        {ended > 0 && <Label className="gap-2 text-xs font-normal text-muted-foreground"><Checkbox checked={showEnded} onCheckedChange={(c) => setShowEnded(c === true)} />{t('显示已结束（{n} 个）', { n: ended })}</Label>}
-        {staff && <Button variant="outline" size="sm" className="ml-auto" onClick={() => setNewTopic(true)}>{t('新立课题')}</Button>}
+      <p className="mb-4 max-w-[80ch] text-sub text-muted-foreground">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a className="text-foreground underline underline-offset-2" href="/s-finance">{t('财务')}</a> })}</p>
+      {todo > 0 && <Note className="mb-4">{tn('有 {n} 份研究单元申请等你办理，在「{0}」一栏里同意、退回或核对。', { n: todo, 0: <a className="font-medium text-brand underline underline-offset-2" href={path(researchHref('apply'))}>{t('研究单元申请')}</a> })}</Note>}
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Segmented label={t('筛选')} value={f} onChange={pick}
+          options={FILTERS.filter(([k]) => k === f || (k === 'missing' ? onPost(me) || data.projects.some((p) => p.layer === 'big' && p.owner_id === me.id) : k !== 'mine' || data.units.some((u) => u.mine)))} />
+        {ended > 0 && <CheckLine checked={showEnded} onChange={setShowEnded}><span className="text-sub text-muted-foreground">{t('显示已结束（{n} 个）', { n: ended })}</span></CheckLine>}
+        {staff && <Button className="ml-auto" onClick={() => setNewTopic(true)}>{t('新立课题')}</Button>}
       </div>
       {shown.length === 0 && publics.length === 0 ? <Empty>{none}</Empty> : (
-        <div className="space-y-4">
+        <>
           {shown.length === 0 && <Empty>{f === 'active' ? t('没有符合的研究单元。') : none}</Empty>}
           {shown.map(({ g, all, rows }) => {
             const live = all.filter((u) => u.unit_status === 'active'), inN = live.filter((u) => u.snapshot_in).length;
             return (
-              <Card key={g.id || 'none'} className="gap-0 py-0">
-                <CardHeader className="gap-1 border-b py-3">
-                  <CardTitle className="flex flex-wrap items-center gap-2 text-[15px]">
-                    <span className="font-mono text-xs text-muted-foreground">{g.code}</span>
+              <section key={g.id || 'none'}>
+                <SectionHead note={<>{tn('{n} 个单元 · 本期已交 {x}/{n}', { n: live.length, x: inN })}{g.p?.owner_name ? t(' · 课题负责人 {0}', { 0: g.p.owner_name }) : ''}{g.p ? t(' · 成员 {n} 人', { n: g.p.members }) : ''}</>}>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-small font-normal text-muted-foreground tabular-nums">{g.code}</span>
                     {g.p?.seen ? <a className="hover:text-brand" href={path(topicHref(g.id))}>{g.name}</a> : <span>{g.name}</span>}
-                    {waiting.has(g.id) && <StatusBadge tone="warn">{t('待立项')}</StatusBadge>}{star.has(g.id) && <StatusBadge>{t('晨星')}</StatusBadge>}{g.p && !g.p.active && <StatusBadge>{t('已停用')}</StatusBadge>}
-                  </CardTitle>
-                  <CardDescription className="text-xs">{tn('{n} 个单元 · 本期已交 {x}/{n}', { n: live.length, x: inN })}{g.p?.owner_name ? t(' · 课题负责人 {0}', { 0: g.p.owner_name }) : ''}{g.p ? t(' · 成员 {n} 人', { n: g.p.members }) : ''}</CardDescription>
-                </CardHeader>
-                <CardContent className="px-0">
-                  {rows.length === 0 ? <Empty className="px-4 py-3">{t('暂无研究单元')}</Empty> : <UnitRows rows={rows} focus={focus} />}
-                </CardContent>
-              </Card>);
+                    {waiting.has(g.id) && <Status tone="wait" className="text-small font-normal">{t('待立项')}</Status>}{star.has(g.id) && <Tag>{t('晨星')}</Tag>}{g.p && !g.p.active && <Tag>{t('已停用')}</Tag>}
+                  </span>
+                </SectionHead>
+                {rows.length === 0 ? <Empty>{t('暂无研究单元')}</Empty> : <UnitRows label={g.name} rows={rows} focus={focus} />}
+              </section>);
           })}
-          {publics.length > 0 && (
-            <Card className="gap-0 py-0">
-              <CardHeader className="border-b py-3"><CardTitle className="text-[15px]">{t('公共课题')}</CardTitle></CardHeader>
-              <CardContent className="px-0">
-                <ul className="divide-y">{publics.map((p) => (
-                  <li key={p.id}><a href={path(topicHref(p.id))} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
-                    <span className="font-mono text-xs text-muted-foreground">{p.code}</span><b className="font-medium">{p.name}</b>
-                    <span className="hidden text-xs text-muted-foreground sm:inline">{t('公共 · 只有预算和支出，无单元')}</span><ChevronRight className="ml-auto size-4 text-muted-foreground" /></a></li>))}</ul>
-              </CardContent>
-            </Card>)}
-          <Hint>{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a className="underline underline-offset-2" href="/outcome">{t('成果')}</a> })}</Hint>
-        </div>
+          {publics.length > 0 && <section><SectionHead>{t('公共课题')}</SectionHead>
+            <Group>{publics.map((p) => <ListRow key={p.id} title={<><span className="mr-2 text-small text-muted-foreground tabular-nums">{p.code}</span>{p.name}</>} sub={t('公共 · 只有预算和支出，无单元')} href={path(topicHref(p.id))} />)}</Group></section>}
+          <Foot className="mt-4 max-w-[96ch]">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a className="underline underline-offset-2" href="/outcome">{t('成果')}</a> })}</Foot>
+        </>
       )}
       {newTopic && <Legacy><ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} /></Legacy>}
     </>
   );
 }
 
-// 一组研究单元：窄屏一行一张卡片，宽屏表格
-export function UnitRows({ rows, focus, extra }: { rows: ResearchUnit[]; focus?: string; extra?: (u: ResearchUnit) => ReactNode }) {
-  return <>
-    <ul className="divide-y md:hidden">
-      {rows.map((u) => (
-        <li key={u.id} id={`ru-${u.id}`} data-unit={u.id} className={cn('scroll-mt-20', focus === u.id && 'bg-brand-soft/60', u.unit_status === 'ended' && 'opacity-60')}>
-          <div className="flex items-start gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <a href={path(unitHref(u.id))} className="flex items-baseline gap-2"><span className="shrink-0 font-mono text-[11px] text-muted-foreground">{u.code}</span><b className="min-w-0 font-medium">{u.name}</b></a>
-              <div className="text-xs text-muted-foreground">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</div>
-              <div className="flex flex-wrap items-center gap-1.5"><UnitStatus s={u.unit_status} /><UnitWeek u={u} />{extra?.(u)}</div>
-              {milestone(u) && <div className="text-xs text-muted-foreground">{milestone(u)}</div>}
-            </div>
-            <a href={path(unitHref(u.id))} aria-label={u.name}><ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground" /></a>
-          </div>
-        </li>))}
-    </ul>
-    <Table className="hidden md:table">
-      <TableHeader><TableRow>
-        <TableHead className="w-24 pl-4">{t('编号')}</TableHead><TableHead>{t('研究单元 · 负责人')}</TableHead><TableHead>{t('状态')}</TableHead>
-        <TableHead>{t('本期阶段稿')}</TableHead><TableHead className="pr-4">{t('最近里程碑')}</TableHead>
-      </TableRow></TableHeader>
-      <TableBody>
-        {rows.map((u) => (
-          <TableRow key={u.id} id={`ru-${u.id}-w`} data-unit={u.id} data-state={focus === u.id ? 'selected' : undefined}
-            className={cn('cursor-pointer scroll-mt-20 data-[state=selected]:bg-brand-soft/60', u.unit_status === 'ended' && 'opacity-60')}
-            onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(unitHref(u.id)); }}>
-            <TableCell className="pl-4 font-mono text-xs">{u.code}</TableCell>
-            <TableCell className="whitespace-normal"><a className="font-medium hover:text-brand" href={path(unitHref(u.id))}>{u.name}</a><span className="ml-2 text-xs text-muted-foreground">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</span>{extra && <span className="ml-2 inline-flex">{extra(u)}</span>}</TableCell>
-            <TableCell><div className="flex items-center gap-1.5"><UnitStatus s={u.unit_status} /></div></TableCell>
-            <TableCell>{u.unit_status !== 'active' ? <Dash /> : u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><StatusBadge tone="ok">{t('已交')}</StatusBadge></a> : <span className="text-xs text-muted-foreground">{t('未交')}</span>}</TableCell>
-            <TableCell className="whitespace-normal pr-4 text-xs">{milestone(u) || <Dash />}</TableCell>
-          </TableRow>))}
-      </TableBody>
-    </Table>
-  </>;
+// 一组研究单元。阶段稿那一格点进这一期的稿子，其余点进研究单元主页
+export function UnitRows({ rows, focus, label }: { rows: ResearchUnit[]; focus?: string; label: string }) {
+  const draft = (u: ResearchUnit) => (u.unit_status !== 'active' ? <Dash /> : u.snapshot_in ? <a href={`/snapshot/${u.snapshot_id}`}><Status tone="done">{t('已交')}</Status></a> : t('未交'));
+  const own = (u: ResearchUnit) => <>{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</>;
+  return <DataTable label={label} rows={rows} id={(u) => u.id} href={(u) => path(unitHref(u.id))} focus={focus}
+    cols={[
+      { key: 'code', label: t('编号'), cell: (u) => u.code },
+      { key: 'name', label: t('研究单元 · 负责人'), main: true, cell: (u) => <span className={cn(u.unit_status === 'ended' && 'text-muted-foreground')}>{u.name}<span className="mt-1 block text-small text-muted-foreground">{own(u)}</span></span> },
+      { key: 'state', label: t('状态'), cell: (u) => <UnitStatus s={u.unit_status} /> },
+      { key: 'draft', label: t('本期阶段稿'), cell: draft },
+      { key: 'mile', label: t('最近里程碑'), wrap: true, wide: true, cell: (u) => milestone(u) || <Dash /> }]}
+    phone={(u) => ({ title: u.name, value: u.unit_status === 'active' ? (u.snapshot_in ? t('阶段稿已交') : t('阶段稿未交')) : UNIT_STATUS[u.unit_status],
+      sub: <>{u.code} · {own(u)}{milestone(u) && <span className="mt-1 block">{milestone(u)}</span>}</> })} />;
 }

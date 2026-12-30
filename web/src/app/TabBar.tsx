@@ -3,14 +3,14 @@
 // 原来「提交」里的几项回到对象页：支出申请在「财务 › 单据」页首、阶段稿在研究单元主页，也在「研究 › 迭代」，
 // 反馈在头像菜单「反馈」（右下角的「遇到问题？」已去掉）。
 import { useEffect, useRef, useState } from 'react';
-import { Layers, Search, Target } from 'lucide-react';
-import { cn } from 'cn';
+import { Layers, Target } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { t } from '../i18n';
 import type { SideItem, SideKey } from '../nav';
-import { Button } from '@/components/ui/button';
-import { CheckCircle, FormSheet } from '@/native/kit';
 import { SIDE_ICON, type MineItem } from './Sidebar';
 import { TABS_EDIT, useSearch } from './Toolbar';
+import { Button, CheckCircle, FormSheet } from '@/native/kit';
+import { SearchIcon } from '@/native/icons';
 
 export interface Tab { id: string; href: string; label: string; icon: React.ComponentType<{ className?: string }> }
 const KEY = 'zz-tabs';
@@ -48,22 +48,22 @@ export function TabBar({ items, mine, active, role }: { items: SideItem[]; mine:
     <div className="fixed inset-x-0 bottom-0 z-30 flex items-end gap-3 px-4 pb-[max(12px,env(safe-area-inset-bottom))] md:hidden">
       <nav data-tabbar="" aria-label={t('标签栏')} onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
         onContextMenu={(e) => { e.preventDefault(); setEditing(true); }}
-        className="glass flex h-[62px] min-w-0 flex-1 items-stretch rounded-full p-1 select-none [-webkit-touch-callout:none]">
+        className="glass flex h-16 min-w-0 flex-1 items-stretch rounded-full p-1 select-none [-webkit-touch-callout:none]">
         {tabs.map((tb) => {
           const on = active === tb.id;
           const Icon = tb.icon;
           return (
             <a key={tb.id} href={tb.href} aria-current={on ? 'page' : undefined} draggable={false}
               onClick={(e) => { if (pressed.current) { e.preventDefault(); pressed.current = false; } }}
-              className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium text-foreground', on && 'bg-[var(--zz-fill-2)] text-[var(--zz-sel-ink)]')}>
-              <Icon className="size-[22px]" />
+              className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-small font-medium text-foreground', on && 'bg-fill-2 text-brand')}>
+              <Icon className="size-5" />
               <span className="max-w-full truncate px-1">{tb.label}</span>
             </a>
           );
         })}
       </nav>
-      <Button variant="ghost" aria-label={t('搜索')} onClick={() => setSearch(true)} className="glass size-[62px] shrink-0 rounded-full text-foreground">
-        <Search className="size-[22px]" />
+      <Button kind="quiet" size="icon" aria-label={t('搜索')} onClick={() => setSearch(true)} className="glass size-16 rounded-full max-md:size-16">
+        <SearchIcon className="size-5" />
       </Button>
     </div>
     <TabsEditor open={editing} onClose={() => setEditing(false)} all={all} ids={ids} onSave={(next) => { const d = defaultTabs(role); const same = next.length === d.length && next.every((x, i) => x === d[i]); write(same ? null : next); setSaved(same ? null : next); }} />
@@ -78,7 +78,7 @@ function TabsEditor({ open, onClose, all, ids, onSave }: { open: boolean; onClos
   const row = (tb: Tab) => {
     const on = pick.includes(tb.id);
     return (
-      <li key={tb.id} className="flex min-h-11 items-center gap-3 px-3">
+      <li key={tb.id} className="flex min-h-11 items-center gap-3 px-4">
         <CheckCircle checked={on} label={tb.label} disabled={!on && pick.length >= TABS_MAX} onChange={() => toggle(tb.id)} />
         <span className={cn('min-w-0 flex-1 truncate', !on && pick.length >= TABS_MAX && 'text-muted-foreground')}>{tb.label}</span>
       </li>
@@ -88,11 +88,11 @@ function TabsEditor({ open, onClose, all, ids, onSave }: { open: boolean; onClos
   const rest = all.filter((a) => !pick.includes(a.id));
   return (
     <FormSheet open={open} onClose={onClose} title={t('标签栏')} detent="full" onDone={() => { onSave(pick); onClose(); }} doneDisabled={pick.length === 0}>
-      <h3 className="mx-4 mt-2 mb-1.5 text-sub text-muted-foreground">{t('放在标签栏 · 最多 {n} 个', { n: TABS_MAX })}</h3>
-      <ul className="divide-y divide-[var(--zz-sep)] overflow-hidden rounded-xl bg-card">{picked.map(row)}</ul>
+      <h3 className="mx-4 mt-2 mb-2 text-sub text-muted-foreground">{t('放在标签栏 · 最多 {n} 个', { n: TABS_MAX })}</h3>
+      <ul className="divide-y divide-sep overflow-hidden rounded-xl bg-card ring-1 ring-sep">{picked.map(row)}</ul>
       {rest.length > 0 && <>
-        <h3 className="mx-4 mt-5 mb-1.5 text-sub text-muted-foreground">{t('其他')}</h3>
-        <ul className="divide-y divide-[var(--zz-sep)] overflow-hidden rounded-xl bg-card">{rest.map(row)}</ul>
+        <h3 className="mx-4 mt-6 mb-2 text-sub text-muted-foreground">{t('其他')}</h3>
+        <ul className="divide-y divide-sep overflow-hidden rounded-xl bg-card ring-1 ring-sep">{rest.map(row)}</ul>
       </>}
       <p className="mx-4 mt-2 text-small text-muted-foreground">{t('没放进来的，从搜索或首页进。默认按岗位给 4 个。')}</p>
     </FormSheet>

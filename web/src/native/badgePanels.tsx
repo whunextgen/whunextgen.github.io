@@ -4,14 +4,13 @@
 //   <MintPrompt me>          铸币提示：成果核对通过、铸实际币后，本人下次打开时弹一次，上面是对应等级的成果章，再写铸了多少实际币
 import { useEffect, useState } from 'react';
 import { useViews, type Me } from '../api';
-import { day, num } from '../ui';
+import { day, num } from '../base';
 import { t } from '../i18n';
-import { Button } from '@/components/ui/button';
-import { FormSheet, Loading } from './kit';
 import { TopicDing, UnitBi, tierName, unitBiProps, type TopicBadge, type UnitBadge } from './badges';
+import { Button, FormSheet, Loading } from './kit';
 
 const Cell = ({ children, title, sub }: { children: React.ReactNode; title: string; sub?: string }) =>
-  <div className="flex min-w-0 flex-col items-center px-1 py-2 text-center">{children}<b className="mt-1 block max-w-full truncate text-small font-semibold">{title}</b>{sub && <small className="block max-w-full truncate text-[11px] text-muted-foreground tabular-nums">{sub}</small>}</div>;
+  <div className="flex min-w-0 flex-col items-center px-1 py-2 text-center">{children}<b className="mt-1 block max-w-full truncate text-small font-semibold">{title}</b>{sub && <small className="block max-w-full truncate text-small text-muted-foreground tabular-nums">{sub}</small>}</div>;
 
 /** 研究单元主页「徽章」分段 */
 export function UnitBadges({ projectId, size = 72 }: { projectId: string; size?: number }) {
@@ -34,9 +33,9 @@ export function TopicBadgeWall({ topicId, size = 64 }: { topicId: string; size?:
   if (!data) return <Loading error={error} rows={2} />;
   const years = [...data.w].sort((a, b) => b.year - a.year);
   if (!years.length) return <p className="py-3 text-sub text-muted-foreground">{t('名下研究单元还没有取得徽章。')}</p>;
-  return <ul className="divide-y divide-[var(--zz-sep)]">{years.map((y) => <li key={y.year} className="flex items-center gap-3 py-2.5">
+  return <ul className="divide-y divide-sep">{years.map((y) => <li key={y.year} className="flex items-center gap-3 py-3">
     {y.year_done && y.top_level ? <TopicDing year={y.year} level={y.top_level} size={size} /> : <span aria-hidden style={{ width: size }} className="shrink-0" />}
-    <div className="min-w-0 flex-1"><b className="block text-body font-semibold tabular-nums">{t('{0} 年度', { 0: y.year })}{!y.year_done && <small className="ml-1.5 font-normal text-muted-foreground">{t('进行中')}</small>}</b>
+    <div className="min-w-0 flex-1"><b className="block text-body font-semibold tabular-nums">{t('{0} 年度', { 0: y.year })}{!y.year_done && <small className="ml-2 font-normal text-muted-foreground">{t('进行中')}</small>}</b>
       <small className="text-small text-muted-foreground">{[t('{0} 个单元', { 0: y.units }), y.founds && t('立项 {0}', { 0: y.founds }), y.submits && t('投稿 {0}', { 0: y.submits }),
         y.accepts && t('录用 {0}', { 0: y.accepts }), y.publishes && t('发表 {0}', { 0: y.publishes }), y.top_level && t('最高成果 {0}', { 0: LV[y.top_level] })].filter(Boolean).join(' · ')}</small></div>
   </li>)}</ul>;
@@ -62,7 +61,7 @@ export function MintPrompt({ me }: { me: Me }) {
   };
   if (!cur) return null;
   const lv = Math.max(1, Math.min(4, cur.level ?? 1));
-  return <FormSheet open onClose={close} title={t('成果核对通过')} footer={<Button type="button" className="w-full" onClick={close}>{t('知道了')}</Button>}>
+  return <FormSheet open onClose={close} title={t('成果核对通过')} footer={<Button kind="primary" className="w-full" onClick={close}>{t('知道了')}</Button>}>
     <div className="space-y-2 pb-2 text-center">
       <div className="flex justify-center"><UnitBi ch={['', '一', '二', '三', '四'][lv]} rings={lv} size={128} label={LV[lv]} /></div>
       <b className="block text-body font-semibold">{t('「{0}」{1}成果', { 0: cur.project_name ?? '', 1: LV[lv] })}</b>

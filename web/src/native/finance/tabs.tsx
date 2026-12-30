@@ -3,8 +3,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { Me } from '../../api';
 import { itemRoute, type Item } from '../../nav';
-import { PageSkeleton } from '../kit';
 import { page } from '../page';
+import { PageSkeleton } from '../kit';
 
 export const UUID = /^[0-9a-f-]{36}$/;
 const tab = <P extends object>(load: () => Promise<ComponentType<P>>) => page(load, <PageSkeleton rows={3} />);

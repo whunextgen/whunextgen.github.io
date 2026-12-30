@@ -1,13 +1,8 @@
 // 智能体 › 说明（12-23 铺开）：接入说明一张表，接口文档三张表（工具、视图、操作）可按名称找。文字与 pages/Agent.tsx 的 AgentDoc 相同，手机上不横向拖。
 import { useEffect, useState } from 'react';
-import { Input } from '@/components/ui/input';
 import { apiMeta, type ApiMeta } from '../../api';
 import { t, tn } from '../../i18n';
-import { Segmented } from '../controls';
-import { ActRow } from '../dir';
-import { Group } from '../group';
-import { Blank, Btn, Facts, PaneHead, SectionHead, type Fact } from '../split';
-import { DataTable } from '../table';
+import { Button, DataTable, Empty, type Fact, Facts, Group, PaneHead, ListRow, SearchBox, SectionHead, Segmented } from '../kit';
 
 type Kind = 'tool' | 'view' | 'action';
 interface Line { name: string; note?: string; args: string }
@@ -46,11 +41,11 @@ export function DocPane() {
     <SectionHead id="api-doc" note={meta ? t('{length} 个视图 · {0} 个操作', { length: meta.views.length, 0: meta.actions.length }) : t('读取中')}>{t('接口文档')}</SectionHead>
     <div className="mb-3 flex flex-wrap items-center gap-3">
       <Segmented value={kind} onChange={setKind} options={[['tool', t('工具')], ['view', t('视图')], ['action', t('操作')]]} label={t('接口文档的分类')} />
-      <Input type="search" value={kw} onChange={(e) => setKw(e.target.value.trim().toLowerCase())} placeholder={t('按名称找')} aria-label={t('按名称找')} className="w-56 max-w-full" />
+      <SearchBox value={kw} onChange={(v) => setKw(v.trim().toLowerCase())} label={t('按名称找')} className="w-56 max-w-full" />
     </div>
-    {meta && (lines.length === 0 ? <Blank action={<Btn onClick={() => setKw('')}>{t('看全部')}</Btn>}>{t('没有这个名称。')}</Blank>
+    {meta && (lines.length === 0 ? <Empty action={<Button onClick={() => setKw('')}>{t('看全部')}</Button>}>{t('没有这个名称。')}</Empty>
       : kind === 'tool' ? <DataTable label={t('工具')} rows={lines} id={(x) => x.name} cols={[{ key: 'n', label: t('工具'), cell: (x) => code(x.name), sort: (x) => x.name }, { key: 'd', label: t('用途'), main: true, cell: (x) => <span className="text-sub">{x.note}</span> }, { key: 'a', label: t('参数'), wrap: true, cell: (x) => code(x.args) }]}
-          phoneRow={(x) => <ActRow className="border-0" title={code(x.name)} sub={<>{x.note}<span className="mt-1 block">{t('参数：{0}', { 0: x.args })}</span></>} />} />
-        : <Group>{lines.map((x) => <ActRow key={x.name} title={code(x.name)} sub={<span className="break-all">{x.args}</span>} />)}</Group>)}
+          phoneRow={(x) => <ListRow className="border-0" title={code(x.name)} sub={<>{x.note}<span className="mt-1 block">{t('参数：{0}', { 0: x.args })}</span></>} />} />
+        : <Group>{lines.map((x) => <ListRow key={x.name} title={code(x.name)} sub={<span className="break-all">{x.args}</span>} />)}</Group>)}
   </div>;
 }

@@ -6,20 +6,16 @@ import { useRoute } from '@/app/Shell';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Legacy } from '@/components/legacy';
 import { rpc, useViews, type Card, type Emergency, type Me, type Outbox, type Perm, type Project, type RbacLog, type RoleDef, type RoleGrant, type Subject, type Template, type TemplateCap, type User, type UserAdmin } from '../../api';
-import { PERSON, ROLE, ROLE_OPTIONS, can, DEVICE_OFF, day, money, num, today, type Field } from '../../ui';
+import { PERSON, ROLE, ROLE_OPTIONS, can, DEVICE_OFF, day, money, num, today, type Field } from '../../base';
 import { t } from '../../i18n';
 import { cardFields, saveCard } from '../../pages/Admin';
 import { FeishuSettings } from '../../pages/FeishuSettings';
-import { ActDialog, Loading } from '../kit';
-import { Btn } from '../split';
-import { Group, GroupHead, GroupNone } from '../group';
-import { NavRow, type SheetAct } from '../list';
-import { ListGroup, ListRow, ObjTitle, PrimaryBtn, SearchBox, Split, State, useFinBar, useFormPage, useKeep } from '../finance/kit';
-import { ObjPage } from '../bits';
 import { StackTables } from '../stack';
+import { ActDialog, Button, Empty, Group, Loading, NavGroup, type ObjAct, ListRow, SearchBox, SectionHead, Status } from '../kit';
+import { ObjPage, ObjTitle, Split, useFinBar, useFormPage, useKeep } from '../finance/kit';
 
 interface Act { label: string; title: string; hint?: string; fields: Field[]; danger?: boolean; run: (v: Record<string, string>) => Promise<unknown> }
-interface Item { id: string; title: string; sub?: ReactNode; value?: ReactNode; facts?: [string, ReactNode][]; acts?: Act[]; links?: SheetAct[] }
+interface Item { id: string; title: string; sub?: ReactNode; value?: ReactNode; facts?: [string, ReactNode][]; acts?: Act[]; links?: ObjAct[] }
 type Opt = [string, string];
 type Key = 'cards' | 'templates' | 'limits' | 'users' | 'kinds' | 'roles' | 'matrix' | 'grants' | 'rbaclog' | 'outbox' | 'feishu';
 const GRANT: Record<string, string> = { active: t('生效中'), upcoming: t('未到开始日'), expired: t('已过期'), revoked: t('已收回') };
@@ -117,7 +113,7 @@ export function NativeAdmin({ me }: { me: Me }) {
   const name = all.find(([k]) => k === at)?.[1];
   const add: Act | null = !data ? null : at === 'templates' ? (tv ? (tv.locked ? null : subjectAct()) : templateAct()) : at === 'users' && director ? userAct() : at === 'roles' && rbac ? roleAct() : at === 'grants' && rbac ? grantAct() : at === 'limits' && canLimit ? limitAct() : null;
   const page = useFormPage(act, setAct, reload, { label: name ?? t('权限'), href: href(at ?? undefined, one ?? undefined, tpl ?? undefined) });
-  useFinBar({ status: name && !mobile ? name : t('经费卡、用户、角色和授权'), primary: add && !one && !page ? <PrimaryBtn onClick={() => setAct(add)}>{add.label}</PrimaryBtn> : undefined }, [data, at, tpl, one, mobile, !!page]);
+  useFinBar({ status: name && !mobile ? name : t('经费卡、用户、角色和授权'), primary: add && !one && !page ? <Button main onClick={() => setAct(add)}>{add.label}</Button> : undefined }, [data, at, tpl, one, mobile, !!page]);
   if (!data) return <Loading error={error} />;
   if (page) return page;
 
@@ -126,38 +122,38 @@ export function NativeAdmin({ me }: { me: Me }) {
   const isLive = (g: RoleGrant) => g.state === 'active' || g.state === 'upcoming';
   const q1 = kw.trim().toLowerCase();
   let open: Item | undefined;   // 地址上点开的一条（在它所在的清单里找到）
-  const list = (rows: Item[], none: string) => { open ??= one ? rows.find((x) => x.id === one) : undefined; const shown = q1 ? rows.filter((x) => `${x.title} ${typeof x.sub === 'string' ? x.sub : ''}`.toLowerCase().includes(q1)) : rows; return <Group>{shown.length === 0 ? <GroupNone>{rows.length ? t('没有符合条件的。') : none}</GroupNone> : shown.map((x) => <NavRow key={x.id} title={x.title} sub={x.sub} value={x.value} href={x.facts || x.acts?.length ? href(at!, x.id, tv?.id) : undefined} />)}</Group>; };
+  const list = (rows: Item[], none: string) => { open ??= one ? rows.find((x) => x.id === one) : undefined; const shown = q1 ? rows.filter((x) => `${x.title} ${typeof x.sub === 'string' ? x.sub : ''}`.toLowerCase().includes(q1)) : rows; return <Group>{shown.length === 0 ? <Empty plain>{rows.length ? t('没有符合条件的。') : none}</Empty> : shown.map((x) => <ListRow key={x.id} title={x.title} sub={x.sub} value={x.value} href={x.facts || x.acts?.length ? href(at!, x.id, tv?.id) : undefined} />)}</Group>; };
 
   const body = (): ReactNode => {
     switch (at) {
-      case 'cards': return <>{list(cards.map((c) => ({ id: c.card_id, title: c.name, sub: `${c.card_no} · ${c.year} · ${userName.get(c.owner_id ?? '') ?? '—'}`, value: c.status === 'settled' ? <State tone="done">{t('已结清')}</State> : money(c.cur),
+      case 'cards': return <>{list(cards.map((c) => ({ id: c.card_id, title: c.name, sub: `${c.card_no} · ${c.year} · ${userName.get(c.owner_id ?? '') ?? '—'}`, value: c.status === 'settled' ? <Status tone="done">{t('已结清')}</Status> : money(c.cur),
         facts: [[t('卡号'), c.card_no], [t('年度'), c.year], [t('模板'), c.template_name], [t('负责人'), userName.get(c.owner_id ?? '')], [t('下达日'), day(c.start_date)], [t('单据截止'), day(c.cutoff_date)], [t('结清日'), c.settle_date ? day(c.settle_date) : null], [t('现行预算'), money(c.cur)], [t('状态'), c.status === 'settled' ? t('已结清') : t('在用')]],
         links: [{ label: t('打开经费卡'), href: `#/card/${c.card_id}` }],
         acts: canCards && c.status === 'active' ? [{ label: t('修改'), title: t('修改经费卡：{name} {year}', { name: c.name, year: c.year }), fields: cardFields(c), run: (v) => saveCard(c, v) }] : [] })), t('暂无经费卡。'))}
-        <p className="mt-3 flex items-center gap-3 px-1 text-small text-muted-foreground">{t('新开经费卡在「项目」里办')}<Btn href="#/funds">{t('去项目')}</Btn></p></>;
+        <p className="mt-3 flex items-center gap-3 px-1 text-small text-muted-foreground">{t('新开经费卡在「项目」里办')}<Button href="#/funds">{t('去项目')}</Button></p></>;
       case 'templates': return tv ? <>
-        <GroupHead>{t('科目')}</GroupHead>
+        <SectionHead>{t('科目')}</SectionHead>
         {list(subs.map((s) => ({ id: s.id, title: s.name, sub: `${s.code}${s.school_name ? ` · ${t('学校')} ${s.school_name}` : ''}`, facts: [[t('排序'), s.sort], [t('代码'), s.code], [t('学校侧科目名'), s.school_name]],
           acts: [subjectAct(s), ...(!tv.locked ? [{ label: t('删除'), title: t('删除科目：{name}', { name: s.name }), hint: t('仅从未有过预算、支出和人员费的科目可删除。'), danger: true, fields: [], run: () => rpc('delete_subject', { id: s.id }) }] : [])] })), t('该模板暂无科目。'))}
-        <GroupHead>{t('比例上限')}</GroupHead>
+        <SectionHead>{t('比例上限')}</SectionHead>
         {list(data.caps.filter((k) => k.template_id === tv.id).map((k) => ({ id: k.id, title: k.name, sub: k.subject_ids.map((id) => subName.get(id) ?? t('科目')).join(t('、')), value: `${(num(k.max_ratio) * 100).toFixed(0)}%`, facts: [[t('上限'), `${(num(k.max_ratio) * 100).toFixed(0)}%`], [t('计入科目'), k.subject_ids.map((id) => subName.get(id) ?? t('科目')).join(t('、'))]],
           acts: [capAct(k), { label: t('删除'), title: t('删除比例上限：{name}', { name: k.name }), danger: true, fields: [], run: () => rpc('delete_cap', { id: k.id }) }] })), t('该模板暂无比例上限。'))}
-        {subs.length > 0 && <div className="mt-3"><Btn onClick={() => setAct(capAct())}>{t('新增比例上限')}</Btn></div>}
-      </> : <Group>{data.templates.map((x) => <NavRow key={x.id} title={x.name} sub={`${x.code} · ${t('{0} 个科目', { 0: data.subjects.filter((s) => s.template_id === x.id && !s.card_id).length })}${x.locked ? ` · ${t('科目锁定')}` : ''}`} value={t('{0} 张卡在用', { 0: x.cards })} href={href('templates', undefined, x.id)} />)}</Group>;
+        {subs.length > 0 && <div className="mt-3"><Button onClick={() => setAct(capAct())}>{t('新增比例上限')}</Button></div>}
+      </> : <Group>{data.templates.map((x) => <ListRow key={x.id} title={x.name} sub={`${x.code} · ${t('{0} 个科目', { 0: data.subjects.filter((s) => s.template_id === x.id && !s.card_id).length })}${x.locked ? ` · ${t('科目锁定')}` : ''}`} value={t('{0} 张卡在用', { 0: x.cards })} href={href('templates', undefined, x.id)} />)}</Group>;
       case 'limits': return list([...data.limits].sort((a, b) => b.year - a.year).map((l) => ({ id: String(l.year), title: String(l.year), sub: t('单笔 {0} · 全年 {1}', { 0: money(l.per_request), 1: money(l.per_year) }), value: t('已用 {0}', { 0: money(l.used) }), acts: canLimit ? [limitAct(l)] : [] })), t('暂无限额设置。'));
       case 'users': return list([...data.admin].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'zh')).map((u) => { const extra = live.filter((g) => g.user_id === u.id && g.state === 'active').map((g) => g.role_name).join(t('、')); return {
-        id: u.id, title: u.id === me.id ? `${u.name} · ${t('本人')}` : u.name, sub: [ROLE[u.role], extra].filter(Boolean).join(' · '), value: !u.active ? <State tone="off">{t('已停用')}</State> : u.linked ? '' : <State tone="wait">{t('未登录')}</State>,
+        id: u.id, title: u.id === me.id ? `${u.name} · ${t('本人')}` : u.name, sub: [ROLE[u.role], extra].filter(Boolean).join(' · '), value: !u.active ? <Status tone="off">{t('已停用')}</Status> : u.linked ? '' : <Status tone="wait">{t('未登录')}</Status>,
         facts: [[t('企业邮箱'), u.email], [t('基础角色'), ROLE[u.role]], [t('另授角色'), extra], [t('飞书'), `${u.linked ? t('已绑定') : t('未登录')}${u.migrated ? ` · ${t('旧系统迁入')}` : ''}`], [t('名下经费卡'), u.cards], [t('申请'), u.requests], [t('状态'), u.active ? t('在用') : t('已停用')]],
         acts: [userAct(u), ...(u.active && u.id !== me.id ? [mergeAct(u)] : [])] }; }), t('暂无用户。'));
       case 'kinds': return list(data.users.filter((u) => u.active).sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((u) => ({ id: u.id, title: u.name, sub: `${ROLE[u.role]}${u.device_state === 'ok' ? ` · ${t('可申领公共设备')}` : u.device_state ? ` · ${t('公共设备：{0}', { 0: DEVICE_OFF[u.device_state] })}` : ''}`, value: u.kind ? PERSON[u.kind] : t('未登记'), acts: canPeople ? [kindAct(u)] : [] })), t('暂无用户。'));
       case 'roles': return list(roles.map((r) => ({ id: r.id, title: r.name, sub: `${roleKind(r)} · ${r.implicit ? t('本人负责的课题和研究单元') : roleScope(r)}`, value: t('{0} 人', { 0: r.holders }),
         facts: [[t('说明'), r.note], [t('类型'), roleKind(r)], [t('授权范围'), r.implicit ? t('本人负责的课题和研究单元') : roleScope(r)], ...groupsOf.map((g): [string, ReactNode] => [g, perms.filter((x) => x.grp === g && r.perms.includes(x.code)).map((x) => x.name).join(t('、'))])],
         acts: [...(rbac && !r.locked ? [roleAct(r)] : []), ...(rbac && !r.builtin ? [{ label: t('删除'), title: t('删除角色：{name}', { name: r.name }), hint: t('仍有人持有的角色不可删除，须先收回授权。'), danger: true, fields: [], run: () => rpc('delete_role', { id: r.id }) }] : [])] })), t('暂无角色。'));
-      case 'matrix': return <>{groupsOf.map((g) => <section key={g}><GroupHead>{g}</GroupHead>{list(perms.filter((x) => x.grp === g).map((x) => ({ id: x.code, title: x.name, sub: roles.filter((r) => r.perms.includes(x.code)).map((r) => r.name).join(t('、')) || t('没有角色持有'), value: x.scope !== 'global' ? SCOPE[x.scope] : '' })), '')}</section>)}</>;
-      case 'grants': return list([...data.grants].sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.granted_at.localeCompare(a.granted_at)).map((g) => ({ id: g.id, title: `${g.user_name} · ${g.role_name}`, sub: `${scopeOf(g)} · ${day(g.from_date)} – ${g.to_date ? day(g.to_date) : t('长期')}`, value: <State tone={g.state === 'active' ? 'done' : g.state === 'upcoming' ? 'doing' : 'off'}>{GRANT[g.state]}</State>,
+      case 'matrix': return <>{groupsOf.map((g) => <section key={g}><SectionHead>{g}</SectionHead>{list(perms.filter((x) => x.grp === g).map((x) => ({ id: x.code, title: x.name, sub: roles.filter((r) => r.perms.includes(x.code)).map((r) => r.name).join(t('、')) || t('没有角色持有'), value: x.scope !== 'global' ? SCOPE[x.scope] : '' })), '')}</section>)}</>;
+      case 'grants': return list([...data.grants].sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.granted_at.localeCompare(a.granted_at)).map((g) => ({ id: g.id, title: `${g.user_name} · ${g.role_name}`, sub: `${scopeOf(g)} · ${day(g.from_date)} – ${g.to_date ? day(g.to_date) : t('长期')}`, value: <Status tone={g.state === 'active' ? 'done' : g.state === 'upcoming' ? 'doing' : 'off'}>{GRANT[g.state]}</Status>,
         facts: [[t('范围'), scopeOf(g)], [t('开始'), day(g.from_date)], [t('截止'), g.to_date ? day(g.to_date) : t('长期')], [t('状态'), GRANT[g.state]], [t('事由'), g.note], [t('授权人'), `${g.granted_by_name ?? '—'} ${day(g.granted_at)}`], [t('收回'), g.revoked_by_name]], acts: rbac && isLive(g) ? [revokeAct(g)] : [] })), t('暂无授权。当前每人仅有基础角色。'));
       case 'rbaclog': return list([...data.rlog].sort((a, b) => b.id - a.id).slice(0, 300).map((l) => ({ id: String(l.id), title: `${LOG[l.action] ?? l.action}${l.user_name ? ` · ${l.user_name}` : ''}`, sub: l.summary, value: <>{l.actor_name ?? t('系统')}<br />{stamp(l.at)}</> })), t('暂无记录。'));
-      case 'outbox': return list([...data.outbox].sort((a, b) => b.id - a.id).slice(0, 200).map((o) => ({ id: String(o.id), title: o.user_name ?? '—', sub: <span className="line-clamp-2">{o.text}</span>, value: <State tone={o.status === 'sent' ? 'done' : o.status === 'failed' ? 'alert' : o.status === 'queued' ? 'doing' : 'off'}>{OUT[o.status] ?? o.status}</State>,
+      case 'outbox': return list([...data.outbox].sort((a, b) => b.id - a.id).slice(0, 200).map((o) => ({ id: String(o.id), title: o.user_name ?? '—', sub: <span className="line-clamp-2">{o.text}</span>, value: <Status tone={o.status === 'sent' ? 'done' : o.status === 'failed' ? 'alert' : o.status === 'queued' ? 'doing' : 'off'}>{OUT[o.status] ?? o.status}</Status>,
         facts: [[t('时间'), stamp(o.created_at)], [t('内容'), o.text], [t('状态'), OUT[o.status] ?? o.status], [t('原因'), o.last_error]], acts: o.can_resend ? [{ label: t('重发'), title: t('重发这条通知？'), fields: [], run: () => rpc('outbox_resend', { id: o.id }) }] : [] })), t('近 30 天暂无通知。'));
       case 'feishu': return <Legacy><StackTables><FeishuSettings /></StackTables></Legacy>;
       default: return null;
@@ -166,11 +162,11 @@ export function NativeAdmin({ me }: { me: Me }) {
   const main = at ? body() : null, up = at ? { label: name!, href: href(at) } : { label: t('权限'), href: href() };
   return (
     <>
-      <Split slim open={!!at && !(mobile && !want)} list={dir.map((g) => <ListGroup key={g.head} title={g.head}>{g.items.map(([k, l, n]) => <ListRow key={k} title={l} value={n ?? undefined} selected={k === at} href={href(k)} onClick={() => setKw('')} />)}</ListGroup>)}
+      <Split slim open={!!at && !(mobile && !want)} list={dir.map((g) => <NavGroup key={g.head} title={g.head}>{g.items.map(([k, l, n]) => <ListRow nav key={k} title={l} value={n ?? undefined} selected={k === at} href={href(k)} onClick={() => setKw('')} />)}</NavGroup>)}
         detail={open ? <ObjPage split title={open.title} back={tv ? { label: tv.name, href: href('templates', undefined, tv.id) } : up} facts={open.facts ?? []}
             acts={[...(mobile ? [] : [{ label: t('返回列表'), href: tv ? href('templates', undefined, tv.id) : up.href }]), ...(open.links ?? []), ...(open.acts ?? []).map((x) => ({ label: x.label, onClick: () => setAct(x) }))]} />
-          : tv ? <><ObjTitle title={tv.name} sub={`${tv.code}${tv.locked ? ` · ${t('科目锁定，不可增减')}` : ''}`} back={up} actions={<>{!mobile && <Btn href={up.href}>{t('全部模板')}</Btn>}<Btn onClick={() => setAct(templateAct(tv))}>{t('修改模板')}</Btn></>} />{main}</>
-          : at && <><ObjTitle title={name!} back={{ label: t('权限'), href: href() }} />{['cards', 'users', 'kinds', 'roles', 'matrix', 'grants', 'rbaclog', 'outbox'].includes(at) && <SearchBox label={t('搜索{0}', { 0: name! })} value={kw} onChange={setKw} />}{main}</>} />
+          : tv ? <><ObjTitle title={tv.name} sub={`${tv.code}${tv.locked ? ` · ${t('科目锁定，不可增减')}` : ''}`} back={up} actions={<>{!mobile && <Button href={up.href}>{t('全部模板')}</Button>}<Button onClick={() => setAct(templateAct(tv))}>{t('修改模板')}</Button></>} />{main}</>
+          : at && <><ObjTitle title={name!} back={{ label: t('权限'), href: href() }} />{['cards', 'users', 'kinds', 'roles', 'matrix', 'grants', 'rbaclog', 'outbox'].includes(at) && <SearchBox className="mb-4" label={t('搜索{0}', { 0: name! })} value={kw} onChange={setKw} />}{main}</>} />
       {act && <ActDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label} onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
     </>
   );

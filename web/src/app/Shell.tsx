@@ -3,9 +3,8 @@
 import { Component, Suspense, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
-import { cn } from 'cn';
 import { ApiError, markPresence, queryClient, viewKey, viewQuery, type Me, type Project, type ProjectTag } from '../api';
-import { today } from '../ui';
+import { today } from '../base';
 import { routeInfo, useMoved, type ShellState } from '../main';
 import { menuPages, navSees, searchPages, sideNav, sideOwner, type HrNav } from '../nav';
 import { applySitePalette } from '../palettes';
@@ -14,17 +13,17 @@ import { FeedbackHost } from '../feedback';
 import { lang, setLang, t, tn } from '../i18n';
 import { go } from '../bridge';
 import { Legacy } from '@/components/legacy';
-import { Button, buttonVariants } from '@/components/ui/button';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { preloadFirst } from '../native/registry';
 import { usePreload } from './preload';
 import { AppSidebar, type MineItem } from './Sidebar';
 import { SearchProvider, ToolsProvider, Toolbar } from './Toolbar';
 import { TabBar } from './TabBar';
+import { Button, Note } from '@/native/kit';
+import { NextIcon } from '@/native/icons';
 
 // 标志：甲骨文「正」，上为囗（城邑），下为止（脚）
 export const Mark = ({ size = 26 }: { size?: number }) => (
@@ -52,30 +51,30 @@ const autoLogin = () => {
 
 // 本人信息还没回来：接着显示 index.html 里提前画好的框架（web/scripts/first-load.mjs），不闪一下文字
 const Boot = () => (document.documentElement.dataset.boot ? <div id="zz-boot" role="status" aria-label={t('加载中…')}><aside>{Array.from({ length: 7 }, (_, i) => <i key={i} />)}</aside><main>{Array.from({ length: 10 }, (_, i) => <i key={i} />)}</main></div> : <Wait />);
-const Wait = () => <p className="p-6 text-sm text-muted-foreground">{t('加载中…')}</p>;
+const Wait = () => <p className="p-6 text-body text-muted-foreground">{t('加载中…')}</p>;
 
 function LangButton({ className }: { className?: string }) {
-  return <Button variant="ghost" size="sm" className={className} lang={lang === 'en' ? 'zh' : 'en'} title={lang === 'en' ? '切换到中文' : 'Switch to English'} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>{lang === 'en' ? '中文' : 'EN'}</Button>;
+  return <Button kind="quiet" size="sm" className={className} lang={lang === 'en' ? 'zh' : 'en'} title={lang === 'en' ? '切换到中文' : 'Switch to English'} onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>{lang === 'en' ? '中文' : 'EN'}</Button>;
 }
 
 function Login({ reason }: { reason?: string }) {
   const [auto] = useState(() => !reason && autoLogin());
   useEffect(() => { if (auto) location.replace(loginHref()); }, [auto]);
-  if (auto) return <p className="p-6 text-sm text-muted-foreground">{t('正在登录…')}</p>;
+  if (auto) return <p className="p-6 text-body text-muted-foreground">{t('正在登录…')}</p>;
   return (
     <div className="grid min-h-dvh bg-background md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex flex-col justify-center gap-5 px-6 py-12 md:px-16">
+      <div className="flex flex-col justify-center gap-4 px-6 py-12 md:px-12">
         <div className="flex size-11 items-center justify-center rounded-xl bg-brand text-white"><Mark size={28} /></div>
-        <span className="font-mono text-[11px] tracking-wider text-muted-foreground">{t('CLAIN 中心')}</span>
-        <h1 className="text-4xl font-semibold tracking-tight">{t('正则')}</h1>
-        <p className="max-w-md text-sm text-muted-foreground">{t('按课题和研究单元编制年度预算，按当年经费卡执行，按学校入账决算。请使用中心飞书账号登录。')}</p>
-        {reason && <Alert variant="destructive" role="alert" className="max-w-md"><AlertDescription>{reason}</AlertDescription></Alert>}
+        <span className="text-small tracking-wider text-muted-foreground">{t('CLAIN 中心')}</span>
+        <h1 className="text-large font-bold tracking-tight">{t('正则')}</h1>
+        <p className="max-w-md text-body text-muted-foreground">{t('按课题和研究单元编制年度预算，按当年经费卡执行，按学校入账决算。请使用中心飞书账号登录。')}</p>
+        {reason && <Note tone="bad" className="max-w-md">{reason}</Note>}
         <div className="flex items-center gap-2">
-          <a className={buttonVariants({ size: 'lg' })} href={loginHref()}>{t('飞书登录 →')}</a>
+          <Button kind="primary" href={loginHref()}>{t('飞书登录')}<NextIcon aria-hidden /></Button>
           <LangButton />
         </div>
       </div>
-      <div aria-hidden="true" className="hidden items-center justify-center bg-brand-soft font-serif text-[clamp(56px,7vw,112px)] leading-[1.05] text-brand md:flex">
+      <div aria-hidden="true" className="hidden items-center justify-center bg-brand-soft font-serif text-stage text-brand md:flex">
         <div>{tn('预算{0}{1}决算', { 0: <i>{t('与')}</i>, 1: <br /> })}</div>
       </div>
     </div>
@@ -89,14 +88,11 @@ export class PageGuard extends Component<{ children: ReactNode }, { err: Error |
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <Alert variant="destructive" className="my-6">
-        <AlertDescription className="space-y-2">
-          <p className="font-medium text-foreground">{t('页面加载异常')}</p>
-          <p>{t('其他页面不受影响。可重新加载后重试；仍无法恢复的，请将以下信息发送管理员。')}</p>
-          <p className="break-all text-xs">{this.state.err.message}</p>
-          <Button size="sm" variant="outline" onClick={() => location.reload()}>{t('重新加载')}</Button>
-        </AlertDescription>
-      </Alert>
+      <Note tone="bad" title={t('页面加载异常')} className="my-6">
+        <p>{t('其他页面不受影响。可重新加载后重试；仍无法恢复的，请将以下信息发送管理员。')}</p>
+        <p className="mt-1 text-small break-all">{this.state.err.message}</p>
+        <Button className="mt-3" onClick={() => location.reload()}>{t('重新加载')}</Button>
+      </Note>
     );
   }
 }

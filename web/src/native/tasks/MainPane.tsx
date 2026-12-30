@@ -7,13 +7,8 @@ import { t } from '../../i18n';
 import { ITEM_STATUS, bjAt, type ThesisUnit } from '../../mainTask';
 import { researchHref } from '../../nav';
 import { UNIT_STATUS, unitHref } from '../../unitBasics';
-import type { Field } from '../../ui';
-import { Loading, SearchPick, Segmented, notify } from '../kit';
-import { Group } from '../group';
-import { ActHost, type ListAct } from '../list';
-import { DataTable } from '../table';
-import { Blank, Btn, PaneHead, SectionHead } from '../split';
-import { ActRow, Mini } from '../dir';
+import type { Field } from '../../base';
+import { type Act, ActHost, Button, DataTable, Empty, Group, Loading, notify, PaneHead, ListRow, SearchPick, SectionHead, Segmented } from '../kit';
 
 type Row = Record<string, any>;
 const KIND: Record<string, string> = { phd: t('博士研究生'), master: t('硕士研究生'), postdoc: t('博士后'), ra: t('RA'), ri: t('RI'), teacher: t('教师') };
@@ -33,7 +28,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
   const director = me.role === 'director';
   const { data, error, reload } = useViews<{ tasks: Row[]; items: Row[]; units: Project[]; th: ThesisUnit[]; term: Row[] }>({
     tasks: ['director_task'], items: ['director_task_item'], units: ['project', { owner_id: me.id }], th: ['thesis_unit', { owner_id: me.id }], term: ['dtask_term', { user_id: me.id }] });
-  const [act, setAct] = useState<ListAct | null>(null);
+  const [act, setAct] = useState<Act | null>(null);
   const [who, setWho] = useState('');
   if (!data) return <Loading error={error} />;
   const at = director && (view === 'set' || view === 'people') ? view : '';
@@ -65,19 +60,19 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
   const hrefOf = (r: Row) => (r.task_code === 'assist_github' ? '#/tasks/rotation' : r.project_id ? unitHref(r.project_id) : undefined);
   const notes = (r: Row) => [kindOf(r), r.period_start ? `${String(r.period_start).slice(5, 10)} ${t('一期')}` : null, r.manual ? t('由中心负责人确认完成') : null, downNote(r)].filter(Boolean).join(' · ');
   const confirmActs = (r: Row) => !(r.manual && (r.status === 'open' || r.status === 'overdue')) ? null : r.not_done_at ? t('已标未完成，下次判定时记逾期') : <span className="inline-flex gap-2">
-    <Mini onClick={() => run(rpc('dtask_confirm', { item: r.id, done: true }))}>{t('确认完成')}</Mini>
-    {new Date(r.due_at) < new Date() && <Mini onClick={() => run(rpc('dtask_confirm', { item: r.id, done: false }))}>{t('未完成')}</Mini>}</span>;
+    <Button size="sm" onClick={() => run(rpc('dtask_confirm', { item: r.id, done: true }))}>{t('确认完成')}</Button>
+    {new Date(r.due_at) < new Date() && <Button size="sm" onClick={() => run(rpc('dtask_confirm', { item: r.id, done: false }))}>{t('未完成')}</Button>}</span>;
   const people = [...new Map(data.items.map((r) => [r.user_id, r.user_name])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'zh')) as [string, string][];
   const shown = data.items.filter((r) => !who || r.user_id === who);
 
   return <div>
     <PaneHead title={t('主线')} sub={term ? (term.downed ? t('{0}已逾期 {1} 次，级别已下调一级；本学期此后逾期只安排面谈。', { 0: term.term_label, 1: Number(term.n) })
       : Number(term.n) >= 1 ? t('{0}已逾期 {1} 次，再逾期一次将下调一级。', { 0: term.term_label, 1: Number(term.n) }) : t('{0}尚无逾期', { 0: term.term_label })) : undefined}
-      actions={at === 'set' ? <Btn onClick={() => edit()}>{t('布置主线任务')}</Btn> : undefined} />
+      actions={at === 'set' ? <Button onClick={() => edit()}>{t('布置主线任务')}</Button> : undefined} />
     {director && <Segmented className="mb-4 max-md:w-full" value={at} onChange={(k) => go(k ? `#/tasks/main/${k}` : '#/tasks/main', true)} options={[['', t('本人')], ['set', t('布置')], ['people', t('各人')]]} label={t('主线的分段')} />}
 
     {at === '' && <>
-      {mine.length === 0 ? <Blank action={<Btn href="#/path">{t('看成长主线')}</Btn>}>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Blank>
+      {mine.length === 0 ? <Empty action={<Button href="#/path">{t('看成长主线')}</Button>}>{switchOn ? t('本人目前没有主线任务。') : t('主线任务尚未开始下达。')}</Empty>
         : <DataTable label={t('本人的主线任务与职责')} rows={mine} id={(r) => r.id} href={hrefOf} initial={['due', 'desc']} cols={[
           { key: 'title', label: t('任务'), main: true, cell: (r) => <>{r.title}<span className="block text-small text-muted-foreground">{notes(r)}</span></>, sort: (r) => r.title },
           { key: 'unit', label: t('研究单元'), wrap: true, wide: true, cell: (r) => r.project_name ?? '—', sort: (r) => r.project_name },
@@ -88,24 +83,24 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
         ]} phone={(r) => ({ title: r.title, sub: [r.project_name, notes(r), t('{0} 截止', { 0: bjAt(r.due_at) }), r.coins != null && t('{0} 名义币', { 0: Number(r.coins) })].filter(Boolean).join(' · '), value: state(r) })} />}
       {downOn && <p className="mt-2 px-1 text-small text-muted-foreground">{t('主线任务和职责的逾期按学期合计：第一次与中心负责人面谈，第二次级别下调一级；Intern 不再下调，改为办理离开。岗位职责不计入级别。')}</p>}
       {needA && <><SectionHead note={myThesis ? undefined : t('每人标记一个')}>{t('毕业论文研究单元')}</SectionHead>
-        {myThesis ? <Group><ActRow title={<a className="hover:underline" href={unitHref(myThesis.id)}>{myThesis.name}</a>} sub={myThesis.need_senior ? t('名单中须有一位博士研究生或博士后，请在「成员」中加入') : myThesis.code} value={UNIT_STATUS[myThesis.unit_status as 'active'] ?? myThesis.unit_status} /></Group>
-          : myUnits.length === 0 ? <Blank action={<Btn href={researchHref('apply', 'new')}>{t('申请研究单元')}</Btn>}>{t('还没有研究单元。申请时勾选「作为本人的毕业论文研究单元」。')}</Blank>
-            : <Group>{myUnits.map((u) => <ActRow key={u.id} title={<a className="hover:underline" href={unitHref(u.id)}>{u.name}</a>} sub={[u.code, u.parent_name, u.unit_status ? UNIT_STATUS[u.unit_status] : ''].filter(Boolean).join(' · ')}>
-              <Mini onClick={() => run(rpc('set_unit_thesis', { unit: u.id, on: true }))}>{t('标记')}</Mini></ActRow>)}</Group>}</>}
+        {myThesis ? <Group><ListRow title={<a className="hover:underline" href={unitHref(myThesis.id)}>{myThesis.name}</a>} sub={myThesis.need_senior ? t('名单中须有一位博士研究生或博士后，请在「成员」中加入') : myThesis.code} value={UNIT_STATUS[myThesis.unit_status as 'active'] ?? myThesis.unit_status} /></Group>
+          : myUnits.length === 0 ? <Empty action={<Button href={researchHref('apply', 'new')}>{t('申请研究单元')}</Button>}>{t('还没有研究单元。申请时勾选「作为本人的毕业论文研究单元」。')}</Empty>
+            : <Group>{myUnits.map((u) => <ListRow key={u.id} title={<a className="hover:underline" href={unitHref(u.id)}>{u.name}</a>} sub={[u.code, u.parent_name, u.unit_status ? UNIT_STATUS[u.unit_status] : ''].filter(Boolean).join(' · ')}>
+              <Button size="sm" onClick={() => run(rpc('set_unit_thesis', { unit: u.id, on: true }))}>{t('标记')}</Button></ListRow>)}</Group>}</>}
     </>}
 
     {at === 'set' && <>
       {!switchOn && <p className="mb-3 px-1 text-sub text-muted-foreground">{t('还没有开始下达，')}<a className="text-brand hover:underline" href="#/admin/params">{t('到规则参数打开')}</a></p>}
-      {plain.length === 0 ? <Blank action={<Btn onClick={() => edit()}>{t('布置主线任务')}</Btn>}>{t('还没有布置主线任务。')}</Blank>
+      {plain.length === 0 ? <Empty action={<Button onClick={() => edit()}>{t('布置主线任务')}</Button>}>{t('还没有布置主线任务。')}</Empty>
         : <DataTable label={t('布置的主线任务')} rows={plain} id={(x) => x.id} cols={[
           { key: 'title', label: t('任务'), main: true, cell: (x) => <>{x.title}<span className="block text-small text-muted-foreground">{[kinds(x), x.cond_label].filter(Boolean).join(' · ')}</span></>, sort: (x) => x.title },
           { key: 'due', label: t('截止'), wrap: true, cell: dueOf, sort: (x) => x.due_at },
           { key: 'coin', label: t('名义币'), right: true, wide: true, cell: (x) => Number(x.coins), sort: (x) => Number(x.coins) },
           { key: 'n', label: t('下达 · 完成 · 逾期'), right: true, cell: counts, sort: (x) => Number(x.n_items) },
           { key: 'on', label: t('启用'), cell: (x) => (x.active ? t('已启用') : t('未启用')), sort: (x) => String(x.active) },
-          { key: 'act', label: '', right: true, cell: (x) => x.recur !== 'post' && <Mini onClick={() => edit(x)}>{t('修改')}</Mini> },
-        ]} phoneRow={(x) => <ActRow title={x.title} sub={[kinds(x), dueOf(x), x.cond_label, t('{0} 名义币', { 0: Number(x.coins) }), t('下达 {0}、完成 {1}、逾期 {2}', { 0: x.n_items, 1: x.n_done, 2: x.n_late })].filter(Boolean).join(' · ')} value={x.active ? undefined : t('未启用')}>{x.recur !== 'post' && <Mini onClick={() => edit(x)}>{t('修改')}</Mini>}</ActRow>} />}
-      <SectionHead actions={<Btn href="#/admin/params">{t('改开关')}</Btn>}>{t('职责')}</SectionHead>
+          { key: 'act', label: '', right: true, cell: (x) => x.recur !== 'post' && <Button size="sm" onClick={() => edit(x)}>{t('修改')}</Button> },
+        ]} phoneRow={(x) => <ListRow title={x.title} sub={[kinds(x), dueOf(x), x.cond_label, t('{0} 名义币', { 0: Number(x.coins) }), t('下达 {0}、完成 {1}、逾期 {2}', { 0: x.n_items, 1: x.n_done, 2: x.n_late })].filter(Boolean).join(' · ')} value={x.active ? undefined : t('未启用')}>{x.recur !== 'post' && <Button size="sm" onClick={() => edit(x)}>{t('修改')}</Button>}</ListRow>} />}
+      <SectionHead actions={<Button href="#/admin/params">{t('改开关')}</Button>}>{t('职责')}</SectionHead>
       <DataTable label={t('职责')} rows={duties} id={(x) => x.id} cols={[
         { key: 'title', label: t('职责'), main: true, cell: (x) => <>{x.title}<span className="block text-small text-muted-foreground">{x.manual ? t('中心负责人确认') : x.auto_src}</span></>, sort: (x) => x.title },
         { key: 'who', label: t('对象'), cell: (x) => (x.post === 'secretary' ? t('秘书岗') : DUTY_WHO[x.min_rank] ?? x.min_rank), sort: (x) => x.min_rank },
@@ -116,7 +111,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
 
     {at === 'people' && <>
       <div className="mb-3 flex max-w-72 items-center gap-2"><SearchPick required label={t('只看')} value={who} onChange={setWho} options={[['', t('全部')], ...people]} /></div>
-      {shown.length === 0 ? <Blank action={<Btn href="#/tasks/main/set">{t('去布置')}</Btn>}>{t('还没有下达的条目。')}</Blank>
+      {shown.length === 0 ? <Empty action={<Button href="#/tasks/main/set">{t('去布置')}</Button>}>{t('还没有下达的条目。')}</Empty>
         : <DataTable label={t('各人的条目')} rows={shown} id={(r) => r.id} initial={['due', 'desc']} cols={[
           { key: 'who', label: t('成员'), cell: (r) => <span className="text-foreground">{r.user_name}<span className="block text-small text-muted-foreground">{KIND[r.user_kind] ?? ''}</span></span>, sort: (r) => r.user_name },
           { key: 'title', label: t('任务'), main: true, cell: (r) => <>{r.title}<span className="block text-small text-muted-foreground">{[r.period_start && `${String(r.period_start).slice(5, 10)} ${t('一期')}`, downNote(r)].filter(Boolean).join(' · ')}</span></>, sort: (r) => r.title },
@@ -124,7 +119,7 @@ export function MainPane({ me, view }: { me: Me; view: string }) {
           { key: 'due', label: t('截止'), right: true, cell: (r) => bjAt(r.due_at), sort: (r) => r.due_at },
           { key: 'st', label: t('状态'), cell: (r) => <span className="text-foreground">{state(r)}</span>, sort: (r) => state(r) },
           { key: 'act', label: '', right: true, cell: confirmActs },
-        ]} phoneRow={(r) => <ActRow title={`${r.user_name} · ${r.title}`} sub={[r.project_name, t('{0} 截止', { 0: bjAt(r.due_at) }), downNote(r)].filter(Boolean).join(' · ')} value={state(r)}>{confirmActs(r)}</ActRow>} />}
+        ]} phoneRow={(r) => <ListRow title={`${r.user_name} · ${r.title}`} sub={[r.project_name, t('{0} 截止', { 0: bjAt(r.due_at) }), downNote(r)].filter(Boolean).join(' · ')} value={state(r)}>{confirmActs(r)}</ListRow>} />}
     </>}
     <ActHost act={act} onClose={() => setAct(null)} onDone={reload} />
   </div>;

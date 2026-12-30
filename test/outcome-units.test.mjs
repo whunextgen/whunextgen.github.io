@@ -11,7 +11,7 @@ const eq = (a, b, what) => { assert.deepEqual(a, b, what); n++; }, ok = (v, what
 
 // ---------- 一、归法 ----------
 // 归法用到的几个小函数在界面文件里，这里换成同样结果的小替身，不拉进整个前端
-const stub = { api: '', ui: 'export const day = (s) => s.slice(0, 10);', i18n: "export const t = (s, p = {}) => s.replace(/\\{(\\w+)\\}/g, (_, k) => p[k]);",
+const stub = { api: '', base: 'export const day = (s) => s.slice(0, 10);', i18n: "export const t = (s, p = {}) => s.replace(/\\{(\\w+)\\}/g, (_, k) => p[k]);",
   review: "export const SUB_STATUS = { review: '在审', rejected: '未录用', accepted: '已录用' };",
   milestones: "export const cycleText = (m) => [m.venue, m.cycle?.slice(0, 7)].filter(Boolean).join(' '); export const kindText = (m) => ({ submit: '投稿', accept: '录用', publish: '发表', kickoff: '开题' })[m.kind]; export const sortDesc = (a, b) => (b.on_date ?? '').localeCompare(a.on_date ?? '');" };
 const out = await build({ entryPoints: [fileURLToPath(new URL('../web/src/native/outcome/articles.ts', import.meta.url))], bundle: true, write: false, format: 'esm', platform: 'neutral',

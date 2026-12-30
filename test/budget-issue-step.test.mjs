@@ -35,7 +35,8 @@ function load(file) {
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
-    if (!m.startsWith('.')) return wreq(m);
+    if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
     if (!hit || /\.css$/.test(hit)) return {};
@@ -220,8 +221,8 @@ const hrefs = walk('web/src').flatMap((f) => [...readFileSync(f, 'utf8').matchAl
 assert.deepEqual(hrefs, [
   "Apply.tsx: year, '01'",
   "ApplyPage.tsx: y!.year, '01'",   // 立项页的原生版（native/apply）与 Apply.tsx 同一条
-  "Budget.tsx: e.target.value, step === 'settings' ? 'settings' : evalOnly ? '03' : ''",   // 改版后的预算页（native/finance）切年度：中心助理只到 03
   "Budget.tsx: n, '02'",
+  "Budget.tsx: v, step === 'settings' ? 'settings' : evalOnly ? '03' : ''",   // 改版后的预算页（native/finance）切年度：中心助理只到 03
   "Budget.tsx: year, '01'",
   "Budget.tsx: year, '04'",                                       // 已核算完成的撤回核算在 04
   "Budget.tsx: year, '08'",                                       // reviewHref：年度决算在 08

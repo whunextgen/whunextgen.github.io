@@ -36,7 +36,8 @@ function load(file) {
   const module = { exports: {} };
   cache.set(file, module);
   const req = (m) => {
-    if (!m.startsWith('.')) return wreq(m);
+    if (m.startsWith('@/')) m = path.resolve('web/src', m.slice(2));
+    if (!/^[./]/.test(m)) return wreq(m);
     const base = path.resolve(path.dirname(file), m);
     const hit = [base, `${base}.ts`, `${base}.tsx`].find((p) => existsSync(p) && !p.endsWith('/'));
     if (!hit || /\.css$/.test(hit)) return {};
@@ -75,7 +76,7 @@ for (const s of ['04', '05', '06', '07', '08']) { assert.equal(`/budget-year/202
 assert.equal('/budget-year/2027/09'.match(byRe), null, '没有第 09 步'); n++;
 assert.equal(nav.budgetYearRoute('/review/2027'), '/budget-year/2027/08', '旧「年度决算」到 08 复盘'); n++;
 // 本次改到的文件里不出现不用的词
-for (const f of ['web/src/pages/BudgetYear.tsx', 'web/src/pages/Issue.tsx', 'web/src/ui.tsx', 'supabase/migrations/0308_budget_eight_steps.sql']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
+for (const f of ['web/src/pages/BudgetYear.tsx', 'web/src/pages/Issue.tsx', 'web/src/base.ts', 'supabase/migrations/0308_budget_eight_steps.sql']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
 // ---------- 虚构数据：2027 年度评定完成（fixed） ----------
 const id = (k) => `00000000-0000-0000-0000-${String(k).padStart(12, '0')}`;
