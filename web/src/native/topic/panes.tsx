@@ -64,7 +64,7 @@ export function BudgetPane(p: BudgetProps) {
   const signed = (v: number) => (v === 0 ? '—' : `${v > 0 ? '+' : ''}${money(v)}`), xBtn = (l: LineExec) => p.canX(l) && <Button size="sm" disabled={!cq || p.cqLeft <= 0} onClick={() => setAct(p.xAct(l))}>{!cq ? t('本季度尚未公布') : p.cqLeft <= 0 ? t('本季度已兑满') : t('兑换名义币')}</Button>;
   const units = kids.filter((k) => k.layer === 'paper');
 
-  return <div className="space-y-1">
+  return <div className="space-y-8">
     {head}
     {capped(r) && <section id="sec-cap">
       {cap ? <Stats items={[{ label: t('上限'), value: money(cap.amount) }, { label: t('已编入预算'), value: money(cap.used) }, { label: t('剩余可排'), value: <span className={num(left) <= 0 ? 'text-bad' : undefined}>{money(left)}</span> }]} />
@@ -77,7 +77,7 @@ export function BudgetPane(p: BudgetProps) {
         {director && x.status === 'pending' && <><Button size="sm" onClick={() => setAct(decide(x, false))}>{t('不同意')}</Button><Button size="sm" onClick={() => setAct(decide(x, true))}>{t('同意')}</Button></>}</ListRow>)}</Group>}
     </section>}
 
-    <div className="py-4 empty:hidden"><TopicApply me={me} only={{ id: r.id, year }} onChange={reload} /></div>
+    <div className="empty:hidden"><TopicApply me={me} only={{ id: r.id, year }} onChange={reload} /></div>
 
     <section id="sec-budget" className="scroll-mt-20">
       <SectionHead note={rows.length > 0 && run ? t('核定 {0} · 剩余 {1}', { 0: money(own.budget), 1: money(own.budget - own.used) }) : draft.length > 0 ? t('合计 {0}', { 0: money(own.budget) }) : undefined}>{t('预算行')}</SectionHead>
@@ -100,7 +100,7 @@ export function BudgetPane(p: BudgetProps) {
 
     {y.stage === 'fixed' && r.mine && <TopicChange r={r} year={year} rows={rows} cats={data.cats} setAct={setAct} onDone={reload} />}
 
-    <div className="mt-4 space-y-4 empty:hidden">
+    <div className="space-y-8 empty:hidden">
       {/* 设备行的资源计划（0313）；劳务行经工资表发放（0315），只有课题负责人和财务岗看得到；明细的填报、修改、提交，下达后收起 */}
       <EquipPlan me={me} topic={r} year={year} stage={y.stage} lines={data.lines} cats={data.cats} units={units} canOwn={canAdjust} setAct={setAct} reload={reload} />
       <LaborPanel me={me} topic={r} year={year} units={units} persons={data.persons} setAct={setAct} reload={reload} />

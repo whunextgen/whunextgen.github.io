@@ -213,7 +213,7 @@ function assignAct(r: ArrReg, sponsors: ArrSponsor[], cur: ArrCycle): Act {
 // 担保人本人：做不了的写明原因，名额退回
 const declineAct = (c: ArrClaim): Act => ({ title: isAuthor(c.reviewer_mode) ? t('不能互审：{0}', { 0: c.title ?? c.unit_name }) : t('不能担保：{0}', { 0: c.title ?? c.unit_name }), submitLabel: t('提交'), hint: isAuthor(c.reviewer_mode) ? t('写明原因，由中心负责人另定。') : t('写明原因，名额退回，由中心负责人另派。稿子已经投出的，担保在 ARR 那边已经用掉，不要退。'),
   fields: [{ name: 'note', label: t('原因'), type: 'area' }], run: (v) => rpc('decline_arr', { id: c.id, note: v.note }) });
-const claimState = (c: ArrClaim) => (isAuthor(c.reviewer_mode) ? { ...ARR_ST, agreed: ['ok', t('互审中')], declined: ['bad', t('不能互审')] } : ARR_ST)[c.status][1];
+const claimState = (c: ArrClaim) => (isAuthor(c.reviewer_mode) ? { ...ARR_ST, agreed: ['pri', t('互审中')], declined: ['bad', t('不能互审')] } : ARR_ST)[c.status][1];
 const claimFacts = (c: ArrClaim) => [[t('方向'), c.track], [t('投稿编号'), c.number != null && String(c.number)], [t('状态'), claimState(c)], [t('填表时限'), c.status === 'agreed' && c.form_due && t('北京时间 {0} 前到 OpenReview 填好担保表，过时不填，这篇稿子要抽签决定审不审。', { 0: bjAt(c.form_due) })], [t('说明'), c.note]] as [string, ReactNode][];
 
 // ---------- 第 3、4 步：OpenReview 取号，投前检查 ----------

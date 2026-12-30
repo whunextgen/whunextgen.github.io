@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Minus as MinusIcon } from 'lucide-react';
+import { LayoutGrid as ThumbsIcon, Minus as MinusIcon, MoveHorizontal as WidthIcon, RectangleVertical as PageIcon, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, Input } from './native/kit';
+import type { ButtonProps } from '@/components/ui/button';
 import { AddIcon, BackIcon, CloseIcon, DownloadIcon, FullIcon, NextIcon, OpenIcon, SortDownIcon, SortUpIcon } from './native/icons';
 import { getResult } from './api';
 import { ALDINE_BASE, aldineProjectOfLink, aldineProjectPath } from './aldine-core';
-import { t, tn } from './i18n';
+import { t } from './i18n';
 
 // 看稿组件：阶段稿的 PDF（以及以后别的 PDF）在正则里直接看。pdf.js 按需加载（与会议幻灯共用一份）。
 // 放大缩小、适应宽度或整页、翻页跳页、缩略图、文本搜索、手机双指缩放、全屏放映（方向键、PageUp/PageDown、空格翻页，翻页笔可用）。
@@ -306,9 +307,9 @@ export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 
   const hitsBy = useMemo(() => { const m = new Map<number, Hit[]>(); for (const h of hits ?? []) m.set(h.page, [...(m.get(h.page) ?? []), h]); return m; }, [hits]);
   const grp = 'inline-flex items-center gap-1', num = 'min-w-12 text-center text-small text-muted-foreground tabular-nums', press = 'aria-pressed:bg-foreground aria-pressed:text-background';
   return <div data-pdf-viewer="" className="flex h-full min-h-0 flex-1 flex-col bg-[#e9e9e5] text-foreground" ref={box}>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-sep bg-card px-3 py-2 text-sub in-[dialog]:pr-12" role="toolbar" aria-label={t('看稿')}>
-      {title && <b className="max-w-[28ch] truncate font-semibold" title={title}>{title}</b>}
-      <Button size="sm" className={press} aria-pressed={thumbs} onClick={() => setThumbs(!thumbs)}>{t('缩略图')}</Button>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-sep bg-card px-3 py-2 text-sub max-md:gap-1 max-md:px-2 in-[dialog]:pr-12" role="toolbar" aria-label={t('看稿')}>
+      {title && <b className="max-w-[28ch] truncate font-semibold max-md:hidden max-md:in-[dialog]:block max-md:in-[dialog]:w-full max-md:in-[dialog]:max-w-none" title={title}>{title}</b>}
+      <Tool icon={ThumbsIcon} label={t('缩略图')} className={press} aria-pressed={thumbs} onClick={() => setThumbs(!thumbs)} />
       <span className={grp}>
         <Button size="icon" kind="quiet" onClick={() => goPage(page - 1)} disabled={page <= 1} aria-label={t('上一页')}><BackIcon aria-hidden /></Button>
         <form onSubmit={(e) => { e.preventDefault(); const k = Number(jump); if (k) goPage(k); setJump(''); }} className="inline-flex items-center gap-1">
@@ -318,22 +319,22 @@ export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 
       </span>
       <span className={grp}>
         <Button size="icon" kind="quiet" onClick={() => zoomStep(-1)} aria-label={t('缩小')}><MinusIcon aria-hidden /></Button>
-        <span className={num}>{Math.round(scale * 100)}%</span>
+        <span className={cn(num, 'max-md:hidden')}>{Math.round(scale * 100)}%</span>
         <Button size="icon" kind="quiet" onClick={() => zoomStep(1)} aria-label={t('放大')}><AddIcon aria-hidden /></Button>
-        <Button size="sm" className={press} aria-pressed={fit === 'width'} onClick={() => fitTo('width')}>{t('适应宽度')}</Button>
-        <Button size="sm" className={press} aria-pressed={fit === 'page'} onClick={() => fitTo('page')}>{t('整页')}</Button>
+        <Tool icon={WidthIcon} label={t('适应宽度')} className={press} aria-pressed={fit === 'width'} onClick={() => fitTo('width')} />
+        <Tool icon={PageIcon} label={t('整页')} className={press} aria-pressed={fit === 'page'} onClick={() => fitTo('page')} />
       </span>
-      <form className={grp} onSubmit={(e) => { e.preventDefault(); stepHit(1); }}>
-        <Input ref={searchBox} type="search" className="h-8 w-48 max-md:h-11" value={q} onChange={(e) => { setQ(e.target.value); setHits(null); }} placeholder={t('搜索稿件里的文字')} aria-label={t('搜索稿件里的文字')}
+      <form className={cn(grp, 'max-md:min-w-24 max-md:flex-1')} onSubmit={(e) => { e.preventDefault(); stepHit(1); }}>
+        <Input ref={searchBox} type="search" className="h-8 w-48 max-md:h-11 max-md:w-full max-md:min-w-20" value={q} onChange={(e) => { setQ(e.target.value); setHits(null); }} placeholder={t('搜索稿件里的文字')} aria-label={t('搜索稿件里的文字')}
           onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); stepHit(-1); } }} />
         {hits && <span className={num}>{hits.length ? `${hitAt + 1} / ${hits.length}` : t('没找到')}</span>}
         {searching && <span className={num}>{t('正在找…')}</span>}
         {hits && hits.length > 1 && <><Button size="icon" kind="quiet" onClick={() => stepHit(-1)} aria-label={t('上一处')}><SortUpIcon aria-hidden /></Button><Button size="icon" kind="quiet" onClick={() => stepHit(1)} aria-label={t('下一处')}><SortDownIcon aria-hidden /></Button></>}
       </form>
-      <span className="ml-auto inline-flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={present}><FullIcon aria-hidden />{t('全屏放映')}</Button>
-        {canAldine && aldineProject && <Button size="sm" href={aldineProjectPath(aldineProject)} target="_blank"><OpenIcon aria-hidden />{t('在 Aldine 中打开')}</Button>}
-        {downloadUrl && <Button size="sm" href={downloadUrl} download={`${title ?? 'draft'}.pdf`}><DownloadIcon aria-hidden />{t('下载')}</Button>}
+      <span className="ml-auto inline-flex flex-wrap items-center gap-2 max-md:gap-1">
+        <Tool icon={FullIcon} wide label={t('全屏放映')} onClick={present} />
+        {canAldine && aldineProject && <Tool icon={OpenIcon} wide label={t('在 Aldine 中打开')} href={aldineProjectPath(aldineProject)} target="_blank" />}
+        {downloadUrl && <Tool icon={DownloadIcon} wide label={t('下载')} href={downloadUrl} download={`${title ?? 'draft'}.pdf`} />}
       </span>
     </div>
     <div className="flex min-h-0 flex-1">
@@ -352,6 +353,10 @@ export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 
       <Button size="sm" className="absolute top-3 right-3 opacity-25 hover:opacity-100 focus-visible:opacity-100" onClick={(e) => { e.stopPropagation(); endShow(); }}>{t('退出放映')}</Button>
     </div>}
   </div>;
+}
+// 工具条上的一个按钮：电脑上写字（wide 的连图标），手机上只有图标，一两排放得下
+function Tool({ icon: I, label, wide, className, ...p }: { icon: LucideIcon; label: string; wide?: boolean } & ButtonProps) {
+  return <Button size="sm" aria-label={label} title={label} className={cn('max-md:w-11 max-md:px-0', className)} {...p}><I aria-hidden className={cn(!wide && 'md:hidden')} /><span className="max-md:hidden">{label}</span></Button>;
 }
 const WAIT = 'p-6 text-sub text-muted-foreground';
 

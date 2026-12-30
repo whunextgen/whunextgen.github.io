@@ -20,7 +20,6 @@ import { Spans } from './Spans';
 import { ALL_PEOPLE } from './reads';
 import { CAMPUS, PAY_WAYS, PersonMark, studies, studyLine, ym, ROSTER, ROLES, candHref, current, during, nameOf, modeLine, orgLine, personHref, useCan, useRead, useSpans, type Event, type InUnit, type PeopleList, type PersonCard, type Contract, type Now, type PersonPane, type Private, type Span } from './data';
 import { type Act, ActHost, Button, DetailPanel, Empty, Group, GroupRow, Loading, type MenuAct, MenuButton, Note, notify, type PageInfo, PageScope, PaneHead, type PaneItem, ListRow, SectionHead, SplitView, Page, StepMark } from '../kit';
-import { OkIcon } from '../icons';
 
 const TITLES: Record<PersonPane, string> = { '': t('概况'), spans: t('经过'), units: t('研究单元'), onboarding: t('入职'), assess: t('考核'), leave: t('离开'), events: t('办理记录'), form: t('个人资料') };
 

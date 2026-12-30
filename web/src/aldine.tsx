@@ -5,7 +5,8 @@ import type { Snapshot } from './iterate';
 import { act as actName, explain, word } from './terms-ui';
 import { day } from './base';
 import { t, tn } from './i18n';
-import { Button, CheckLine, ConfirmDialog, FieldHint, FormSheet, Input, Labeled, Note, RadioLine, Segmented, Textarea } from './native/kit';
+import { Button, CheckLine, ConfirmDialog, FormSheet, Input, Labeled, Note, RadioLine, Segmented, Textarea } from './native/kit';
+import { FilePick } from './native/filePick';
 
 const LINK = 'underline underline-offset-2', HINT = 'text-small text-muted-foreground';
 
@@ -197,9 +198,10 @@ export const SharedCheck = ({ shared, setShared }: { shared: boolean; setShared:
   <CheckLine checked={shared} onChange={setShared}>{t('已把这份文档的分享设为「组织内获得链接的人可阅读」（否则别人打不开，没法读稿提质疑）')}</CheckLine>;
 // 贴的链接不是飞书文档（也不是 Aldine 项目）的，须上传本期的 PDF（0296）
 export const needsPdf = (link: string) => /^https?:\/\//.test(link.trim()) && !feishuExportable(link) && !aldineProjectOfLink(link.trim());
-export const PdfUpload = ({ uploaded, setPdf }: { uploaded: boolean; setPdf: (f: File | undefined) => void }) =>
-  <label className="block space-y-2"><span className="block text-sub font-medium">{uploaded ? t('本期的 PDF（已上传过，可重新上传替换）') : t('本期的 PDF')}</span>
-    <input type="file" accept=".pdf,application/pdf" required={!uploaded} onChange={(e) => setPdf(e.target.files?.[0])} className="block w-full min-w-0 text-sub max-md:min-h-11" /><FieldHint>{UPLOAD_PDF_HINT}</FieldHint></label>;
+export function PdfUpload({ uploaded, setPdf }: { uploaded: boolean; setPdf: (f: File | undefined) => void }) {
+  const [name, setName] = useState<string>(), label = uploaded ? t('本期的 PDF（已上传过，可重新上传替换）') : t('本期的 PDF');
+  return <Labeled id="pdf-upload" label={label} hint={UPLOAD_PDF_HINT}><FilePick id="pdf-upload" label={label} accept=".pdf,application/pdf" name={name} onPick={(f) => { setName(f.name); setPdf(f); }} /></Labeled>;
+}
 // 交贴链接的阶段稿前：要上传的先传，返回上传的编号；本期已上传过、又没选新文件的不再传
 export async function pdfFor(link: string, pdf: File | undefined, uploaded: boolean, project: string): Promise<string | null> {
   if (!needsPdf(link)) return null;

@@ -3,6 +3,7 @@ import { type ApiError, rpc, type Card, type Req } from '../api';
 import { money } from '../base';
 import { Pane } from '../native/pane';
 import { Button, CheckLine, Labeled, Note, Status, TableBox } from '../native/kit';
+import { FilePick } from '../native/filePick';
 import { amt, parse } from './Import';
 import { readXls } from '../xls';
 import { t, tn } from '../i18n';
@@ -93,7 +94,7 @@ export function LedgerImport({ card, reqs, onDone }: { card: Card; reqs: Req[]; 
       <p className="mb-3 px-1 text-sub text-muted-foreground">{t('上传学校财务系统导出的该经费卡的明细账（.xls 或 CSV）。收入行逐笔保存并据此更新下达数和已到账，年初余额记为上年结转，支出行记为已入账的支出，期末余额用于更新学校余额；学校余额按这些明细核对。系统先列出与中台现有记录的差异，确认后写入；已导入过的行不会重复写入。文件仅在浏览器中读取。')}</p>
       {msg && <Note className="my-3" tone={msg[0] === 'bad' ? 'bad' : undefined}>{msg[1]}</Note>}
       <Labeled id="led-1" label={t('选择明细账文件，或直接拖到这里')}>
-              <input id="led-1" type="file" className="block w-full text-sub max-md:min-h-11" accept={LEDGER_TYPES} onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ''; }} /></Labeled>
+              <FilePick id="led-1" label={t('选择文件')} accept={LEDGER_TYPES} onPick={(f) => load(f)} /></Labeled>
       {led && view && (
         <>
           <h4 className="mt-6 mb-2 px-1 text-body font-semibold">{t('文件内容')} <span className="ml-2 text-small text-muted-foreground">{file}</span></h4>

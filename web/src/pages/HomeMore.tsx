@@ -1,4 +1,3 @@
-import { day } from '../base';
 import { t } from '../i18n';
 
 // 首页任务面板的数据和研究单元任务的名称（0620），页面在 native/home。时间一律按北京时间。

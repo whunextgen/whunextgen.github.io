@@ -55,7 +55,7 @@ export const STAGE_TEXT: Record<BudgetStage, string> = {
   granted: t('学校已批复，核定中'), fixed: t('评定完成，核算中'), issued: t('已下达，执行中'), closed: t('已决算'),
 };
 export const KIND: Record<Project['kind'], string> = { project: t('课题'), public: t('中心公共开支') };
-const PB: Record<ProjectBudget['status'] | 'none', [string, string]> = { none: [t('未填报'), ''], draft: [t('填报中'), 'warn'], submitted: [t('已提交'), 'ok'], returned: [t('已退回'), 'bad'] };
+const PB: Record<ProjectBudget['status'] | 'none', [string, string]> = { none: [t('未填报'), ''], draft: [t('填报中'), 'pri'], submitted: [t('已提交'), 'ok'], returned: [t('已退回'), 'bad'] };
 const Q = ['q1', 'q2', 'q3', 'q4'] as const;
 const opt = (v: string | null) => (v == null ? '—' : money(v));
 

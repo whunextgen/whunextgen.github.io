@@ -35,7 +35,7 @@ export function LivePage({ id, set }: { id: string; me: Me; set?: boolean }) {
   return (
     <div className="space-y-6 py-4">
       <LiveSignBar m={m} reload={reload} show={!m.can_run} />
-      <div className="grid items-stretch gap-4 lg:grid-cols-2">
+      <div data-stage="" className="grid items-stretch gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-4 p-6">
           <div className="text-sub text-muted-foreground">{KIND[m.kind]} · {day(m.held_on)}{m.host_name ? t(' · 开会 {host_name}', { host_name: m.host_name }) : ''}</div>
           <h1 className="text-stage font-bold tracking-tight break-words">{meetingName(m)}</h1>
@@ -51,7 +51,7 @@ export function LivePage({ id, set }: { id: string; me: Me; set?: boolean }) {
       {m.kind === 'council' && <PastCouncil meetingId={m.id} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <section>
+        <section data-stage="">
           <SectionHead note={<>{m.present} {t('人')}</>}>{t('签到名单')}</SectionHead>
           {!m.roll ? <Empty>{t('名单由开会的人查看。')}{t('本人：{0}', { 0: m.my_status === 'present' ? t('已签到') : t('未签到') })}</Empty>
             : m.roll.length === 0 ? <Empty>{t('还没有人签到。')}</Empty>

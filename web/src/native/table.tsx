@@ -107,18 +107,19 @@ export function DataTable<T>({ rows, cols, id, href, label, initial, phone, phon
 // ---------- 简单的表 ----------
 // 不排序、行不能点的（汇总、核对、批量填写）：表头灰字，数字列右对齐。列多的在手机上横着滑
 // stack：行里有按钮或列多的。电脑上格子顶端对齐，数和状态不折行；手机上一行一叠：第一格是名称，其余各格带上列名，没有列名的（按钮）另起一行
-export function Table({ head, rows, foot, className, align, label, on, stack }: { head: ReactNode[]; rows: ReactNode[][]; foot?: ReactNode[]; className?: string; align?: ('l' | 'r')[]; label?: string; on?: (row: number) => boolean; stack?: boolean }) {
-  const mobile = useIsMobile(), none = (v: ReactNode) => v == null || v === false || v === '' || v === '—';
-  if (stack && mobile) return <Group role="list" aria-label={label}>{[...rows, ...(foot ? [foot] : [])].map((r, j) => <div key={j} role="listitem" className={cn('space-y-2 border-b border-sep px-4 py-3 last:border-b-0', on?.(j) && 'bg-fill', j >= rows.length && 'font-semibold')}>
+export function Table({ head, rows, foot, className, align, label, on, stack, ids }: { head: ReactNode[]; rows: ReactNode[][]; foot?: ReactNode[]; className?: string; align?: ('l' | 'r')[]; label?: string; on?: (row: number) => boolean; stack?: boolean; ids?: string[] }) {
+  const box = useRef<HTMLDivElement>(null), mobile = useIsMobile(), none = (v: ReactNode) => v == null || v === false || v === '' || v === '—';
+  useFit(box, !!stack);
+  if (stack && mobile) return <Group role="list" aria-label={label}>{[...rows, ...(foot ? [foot] : [])].map((r, j) => <div key={ids?.[j] ?? j} role="listitem" className={cn('space-y-2 border-b border-sep px-4 py-3 last:border-b-0', on?.(j) && 'bg-fill', j >= rows.length && 'font-semibold')}>
     <div className="text-body break-words">{r[0]}</div>
     <div className="flex flex-wrap gap-x-4 gap-y-2 text-sub empty:hidden">{r.map((c, i) => i > 0 && head[i] && !none(c) && <div key={i} className="flex max-w-full min-w-0 items-baseline gap-2"><span className="shrink-0 text-muted-foreground">{head[i]}</span><div className="min-w-0 break-words tabular-nums">{c}</div></div>)}</div>
     {r.map((c, i) => i > 0 && !head[i] && !none(c) && <div key={i}>{c}</div>)}</div>)}</Group>;
   const a = (i: number) => (align?.[i] === 'r' ? 'text-right tabular-nums' : 'text-left');
   return (
-    <div className={cn('overflow-x-auto rounded-xl bg-card ring-1 ring-sep', stack && '[&_[data-status]]:whitespace-nowrap [&_td]:align-top [&_td.text-right]:whitespace-nowrap', className)}>
+    <div ref={box} className={cn('overflow-x-auto rounded-xl bg-card ring-1 ring-sep', stack && '[&_[data-status]]:whitespace-nowrap [&_td]:align-top [&_td.text-right]:whitespace-nowrap', className)}>
       <table aria-label={label} className="w-full border-collapse text-sub">
         <thead><tr className="border-b border-sep text-small text-muted-foreground">{head.map((h, i) => <th key={i} scope="col" className={cn('px-3 py-2 font-medium whitespace-nowrap first:pl-4 last:pr-4', a(i))}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, j) => <tr key={j} className={cn('border-b border-sep last:border-b-0', on?.(j) && 'bg-fill')}>{r.map((c, i) => <td key={i} className={cn('px-3 py-3 align-middle first:pl-4 last:pr-4', a(i))}>{c}</td>)}</tr>)}</tbody>
+        <tbody>{rows.map((r, j) => <tr key={ids?.[j] ?? j} className={cn('border-b border-sep last:border-b-0', on?.(j) && 'bg-fill')}>{r.map((c, i) => <td key={i} className={cn('px-3 py-3 align-middle first:pl-4 last:pr-4', a(i))}>{c}</td>)}</tr>)}</tbody>
         {foot && <tfoot><tr className="border-t border-sep-2 font-semibold">{foot.map((c, i) => <td key={i} className={cn('px-3 py-3 first:pl-4 last:pr-4', a(i))}>{c}</td>)}</tr></tfoot>}
       </table>
     </div>
@@ -162,6 +163,7 @@ function labelCells(table: HTMLTableElement) {
   if (table.tFoot) walk(table.tFoot.rows, set);
 }
 function useFit(box: RefObject<HTMLDivElement | null>, on: boolean) {
+  const mobile = useIsMobile();
   useEffect(() => {
     const el = box.current, table = el?.querySelector('table');
     if (!el || !table) return;
@@ -175,7 +177,7 @@ function useFit(box: RefObject<HTMLDivElement | null>, on: boolean) {
     const ob = new MutationObserver(run);   // 只看增删和文字，改 data-* 不会再触发
     ob.observe(table, { childList: true, subtree: true, characterData: true });
     return () => { ob.disconnect(); ro.disconnect(); };
-  }, [box, on]);
+  }, [box, on, mobile]);
 }
 
 // ---------- 表里能改的一格 ----------

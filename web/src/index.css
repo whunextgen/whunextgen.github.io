@@ -261,37 +261,39 @@ html[data-text="4"] { font-size: 19px; }
   [data-table-box] > table > :last-child > tr:last-child > :is(th, td) { border-bottom: 0; }
 }
 
-/* 上面那种表放不下时（native/table.tsx 的 useFit 量宽度、记列名）：
-   电脑上先格内换行、收窄控件（data-fit=tight），还放不下的一行变成一块、每块四格（data-fit=blocks）；手机上一律一行一叠，第一格是名称，其余各格带上列名 */
-@layer components {
-  @media (min-width: 768px) {
-    [data-table-box][data-fit=tight] > table > * > tr > :is(th, td) { padding-inline: 6px; }
-    [data-table-box][data-fit=tight] > table > * > tr > :is(th, td:not(.r)) { white-space: normal; min-width: 3.4em; }
-    [data-table-box][data-fit=tight] > table > * > tr > td[data-w] { min-width: 7em; }
-    [data-table-box][data-fit=tight] > table > * > tr > :first-child { min-width: 6em; padding-left: 12px; }
-    [data-table-box][data-fit=tight] > table > * > tr > :last-child { padding-right: 12px; }
-    [data-table-box][data-fit=tight] td :is(select, input:not([type=checkbox], [type=radio])) { max-width: 11rem; min-width: 0; }
-    [data-table-box][data-fit=tight] td button { white-space: nowrap; }
-    [data-table-box][data-fit=blocks] > table > thead { display: none; }
-    [data-table-box][data-fit=blocks] > table > * > tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--zz-sep); }
-    [data-table-box][data-fit=blocks] > table > * > tr > :is(th, td) { padding: 0; border: 0; text-align: left; white-space: normal; }
-    [data-table-box][data-fit=blocks] > table > * > tr > :is(th, td):empty { display: none; }
-    [data-table-box][data-fit=blocks] > table > * > tr > :is(th, td)[data-l]::before { content: attr(data-l); display: block; font-size: var(--zz-small); font-weight: 400; color: var(--zz-label-2); }
-    [data-table-box][data-fit=blocks] td [data-fin-cell] { width: fit-content; min-width: 4em; margin-inline: 0; padding-inline: 4px; text-align: left; }
-  }
-  @media (max-width: 767px) {
-    [data-table-box] > table, [data-table-box] > table > :is(tbody, tfoot) { display: block; width: 100%; min-width: 0; }
-    [data-table-box] > table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    [data-table-box][data-table-box] > table > * > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 16px; border-bottom: 1px solid var(--zz-sep); }
-    [data-table-box] > table > :last-child > tr:last-child { border-bottom: 0; }
-    [data-table-box][data-table-box] > table > * > tr > :is(th, td) { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; color: var(--zz-label-2); }
-    [data-table-box][data-table-box] > table > * > tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
-    [data-table-box] > table > * > tr > :is(th, td)[data-l]:not(:first-child)::before { content: attr(data-l) ' '; }
-    [data-table-box][data-table-box] > table > * > tr > [data-none] { display: none; }
-    [data-table-box] td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
-    [data-table-box] td [data-fin-cell] { display: inline-block; width: auto; margin: 0; text-align: left; }
-  }
+/* 上面那种表放不下时（native/table.tsx 的 useFit 量宽度、记列名；Table 的 stack 在电脑上也用它）：
+   电脑上先格内换行、收窄控件（data-fit=tight），还放不下的一行变成一块、每块四格（data-fit=blocks）；手机上一律一行一叠，第一格是名称，其余各格带上列名。
+   不放进层里：要盖过格子上的工具类 */
+@media (min-width: 768px) {
+  [data-fit=tight] > table > * > tr > :is(th, td) { padding-inline: 6px; }
+  [data-fit=tight] > table > * > tr > :is(th, td:not(.r, .text-right)) { white-space: normal; min-width: 3.4em; }
+  [data-fit=tight] > table > * > tr > td[data-w] { min-width: 7em; }
+  [data-fit=tight] > table > * > tr > :first-child { min-width: 6em; padding-left: 12px; }
+  [data-fit=tight] > table > * > tr > :last-child { padding-right: 12px; }
+  [data-fit=tight] td :is(select, input:not([type=checkbox], [type=radio])) { max-width: 11rem; min-width: 0; }
+  [data-fit=tight] td button { white-space: nowrap; }
+  [data-fit=blocks] > table > thead { display: none; }
+  [data-fit=blocks] > table > * > tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--zz-sep); }
+  [data-fit=blocks] > table > * > tr > :is(th, td) { padding: 0; border: 0; text-align: left; white-space: normal; }
+  [data-fit=blocks] > table > * > tr > :is(th, td):empty { display: none; }
+  [data-fit=blocks] > table > * > tr > :is(th, td)[data-l]::before { content: attr(data-l); display: block; font-size: var(--zz-small); font-weight: 400; color: var(--zz-label-2); }
+  [data-fit=blocks] td [data-fin-cell] { width: fit-content; min-width: 4em; margin-inline: 0; padding-inline: 4px; text-align: left; }
 }
+@media (max-width: 767px) {
+  [data-table-box] > table, [data-table-box] > table > :is(tbody, tfoot) { display: block; width: 100%; min-width: 0; }
+  [data-table-box] > table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-table-box][data-table-box] > table > * > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 16px; border-bottom: 1px solid var(--zz-sep); }
+  [data-table-box] > table > :last-child > tr:last-child { border-bottom: 0; }
+  [data-table-box][data-table-box] > table > * > tr > :is(th, td), [data-table-box][data-table-box] > table > tfoot > tr:first-child > :is(th, td) { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; position: static; color: var(--zz-label-2); }
+  [data-table-box][data-table-box] > table > * > tr > :first-child { flex: 0 0 100%; font-size: var(--zz-body); color: var(--zz-label); }
+  [data-table-box] > table > * > tr > :is(th, td)[data-l]:not(:first-child)::before { content: attr(data-l) ' '; }
+  [data-table-box][data-table-box] > table > * > tr > [data-none] { display: none; }
+  [data-table-box] td :is(input:not([type=checkbox], [type=radio]), select, textarea) { max-width: 100%; }
+  [data-table-box] td [data-fin-cell] { display: inline-block; width: auto; margin: 0; text-align: left; }
+}
+/* 投屏：会议页在大屏（宽 1600 以上）或全屏时，同样的五档字整体放大，后排也看得清。放在 data-stage 的容器上 */
+@media (min-width: 1600px) { [data-stage] { --zz-small: 1.5rem; --zz-sub: 1.5rem; --zz-body: 1.75rem; --zz-title: 2rem; --zz-large: 2.75rem; font-size: var(--zz-body); } }
+:fullscreen [data-stage] { --zz-small: max(1rem, 1.25vw); --zz-sub: max(1rem, 1.25vw); --zz-body: max(1.125rem, 1.5vw); --zz-title: max(1.25rem, 1.7vw); --zz-large: max(1.75rem, 2.4vw); font-size: var(--zz-body); }
 /* 从链接跳到一条记录时，那一条亮一下（base.ts 的 toAnchor） */
 .anchor-hit { animation: anchor-hit 2.2s ease-out; border-radius: 8px; }
 @keyframes anchor-hit { 0% { box-shadow: 0 0 0 3px var(--brand); background-color: color-mix(in srgb, var(--brand) 8%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; background-color: transparent; } }

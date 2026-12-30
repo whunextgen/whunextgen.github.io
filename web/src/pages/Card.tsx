@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { saveEdit } from '../finedit';
 import { rpc, useViews, type Cap, type Card, type CardIncome, type CardSchoolSubject, type CardSubjectMap, type Cell, type Change, type Me, type Node, type Req, type SettleLine, type Template, type User } from '../api';
-import { CHANGE, REQ, can, cardGap, cardTotal, day, money, num, pct, today, type Field } from '../base';
+import { CHANGE, REQ, can, cardGap, day, money, num, pct, today, type Field } from '../base';
 import { ActHost, Bar, Button, Empty, Input, Labeled, Loading, Note, PageHeader, Status, TableBox, toneOf, useCut } from '../native/kit';
 import { LedgerImport } from './Ledger';
 import { nodeState } from './Overview';
@@ -230,8 +230,6 @@ export function CardPage({ me, id }: { me: Me; id: string; parts?: boolean }) {
   const opened = (k: string, ls: Req[], span: number, row: (q: Req) => ReactNode) => { if (!shown.has(k)) return []; const c1 = cut(ls, k); return [...c1.list.map(row), ...(c1.more ? [<tr key={`more:${k}`}><td colSpan={span} className="pl-8">{c1.more}</td></tr>] : [])]; };
   const amt = (r: Req) => (mine(r) ? <EditCell col="req-amount" label={t('金额')} text={money(r.posted_amount ?? r.amount)} right {...fixPosted(r, 'amount')} /> : money(r.posted_amount ?? r.amount));
 
-  // 流程：下达 → 支出申请 → 学校入账 → 到期 → 结清
-  const total = cardTotal(c), expired = c.status === 'active' && day(c.cutoff_date) < now;
   return (
     <div>
       <Pane title={c.pooled ? t('执行') : t('明细与执行')} note={c.pooled ? t('只控总额；执行以学校明细账为准，按学校科目列出') : t('明细按任务书的预算科目编；执行以学校明细账为准，归到对应的预算科目下')}>

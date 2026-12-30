@@ -10,7 +10,7 @@ export interface NewLine { category: string; purpose: string; q: string[] }
 export function NewLineRow({ id, cats, QN, extra, add, more, onDirty }: { id: string; cats: BudgetCategory[]; QN: string[]; extra: number; add: (v: NewLine) => Promise<unknown>; more: () => void; onDirty: (d: boolean) => void }) {
   const none = { category: '', purpose: '', q: ['', '', '', ''] };
   const [v, setV] = useState<NewLine>(none), [busy, setBusy] = useState(false), [err, setErr] = useState(''), at = useRef<HTMLTableRowElement>(null);
-  const sum = v.q.reduce((s, x) => s + (Number(x) || 0), 0), dirty = !!v.purpose.trim() || sum > 0;
+  const sum = v.q.reduce((s, x) => s + (Number(x) || 0), 0);
   const set = (x: Partial<NewLine>) => { const n = { ...v, ...x }; setV(n); setErr(''); onDirty(!!n.purpose.trim() || n.q.some((y) => Number(y) > 0)); };
   const run = async () => {
     if (busy) return;

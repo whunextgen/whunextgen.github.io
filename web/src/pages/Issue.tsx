@@ -80,7 +80,7 @@ export function IssuePanel({ me, y, projects, cats, onStage, part }: { me: Me; y
   return (
     <>
       <section id="issue">
-        <SectionHead>{t('核算')} {y.stage === 'fixed' ? <Status className="ml-2 font-normal" tone="wait">{t('核算中')}</Status> : y.stage === 'issued' ? <Status className="ml-2 font-normal" tone="done">{t('学校已下达')}</Status> : <Status className="ml-2 font-normal" tone="off">{t('已决算')}</Status>}</SectionHead>
+        <SectionHead>{t('核算')} {y.stage === 'fixed' ? <Status className="ml-2 font-normal" tone="doing">{t('核算中')}</Status> : y.stage === 'issued' ? <Status className="ml-2 font-normal" tone="done">{t('学校已下达')}</Status> : <Status className="ml-2 font-normal" tone="off">{t('已决算')}</Status>}</SectionHead>
         <p className="mb-3 px-1 text-sub text-muted-foreground">{y.stage === 'fixed' ? t('把每一行的核定数放到项目·科目上，不用卡号；经费卡到第 06 步下达时再挂。放不下的行驳回给课题负责人。当年各课题的各行都放完后，在工具栏点「核算完成」，整年一轮定完，各课题一起即可提交支出申请。核算完成后，到第 05 步按项目汇总报学校，学校下达后在第 06 步登记。')
           : y.stage === 'issued' ? t('{0} 登记学校已下达。复盘时调增核定数的行须在此补放到项目·科目上；调减部分系统已自动收回。', { 0: day(y.issued_at) }) : t('{year} 年度已决算，核算记录仅供查看。', { year })}</p>
         {unmapped.length > 0 && <Note tone="bad" className="my-3">{tn('以下预算科目尚未对应学校科目，「按建议填」给不出科目：{0}。', { 0: unmapped.join(t('、')) })}<a href={yearHref('', 'settings')}>{t('前往年度预算的设置')}</a></Note>}

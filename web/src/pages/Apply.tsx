@@ -81,7 +81,7 @@ export function TopicApply({ me, onChange, summary, only }: { me: Me; onChange?:
           <thead><tr><th>{t('课题')}</th><th>{t('类别')}</th><th>{t('申请的档次')}</th><th className="r">{t('已提交明细合计')}</th><th>{t('情况')}</th>{!summary && <th />}</tr></thead>
           <tbody>{myTopics.map((p) => { const k = picks.find((x) => x.project_id === p.id); const tv = tierOf(k?.tier_id ?? null); const fresh = k?.kind === 'new'; return (
             <tr key={p.id}><td><a href={topicHref(p.id, 'budget', year)}>{p.name}</a></td>
-              <td>{fresh ? <Status tone="doing">{t('立项')}</Status> : <Status tone="off">{t('延续')}</Status>}</td>
+              <td>{fresh ? t('立项') : t('延续')}</td>
               <td>{tv ? t('{name}（{0}）', { name: tv.name, 0: money(tv.amount) }) : <span className="text-small text-muted-foreground">{t('尚未申请')}</span>}</td>
               <td className="r">{k ? money(k.total) : '—'}</td>
               <td className="wrap">{!k ? <span className="text-small text-muted-foreground">{t('尚未申请延续，本年度没有预算')}</span> : k.rejected ? <><Status tone="alert">{t('不予通过')}</Status>{k.decide_note && <div className="mt-1 text-small text-muted-foreground">{k.decide_note}</div>}</>

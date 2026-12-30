@@ -1,6 +1,5 @@
-// 路由表与旧页面（NAS 版前端）。外壳、登录、导航在 app/（TanStack Router），首页任务面板、研究单元主页、账号三页是路由里的原生页面（routes/）；
-// 其余页面经这里的 LegacyPage 按原来的地址规则选页（路由的兜底路径 $ 渲染它），每页单独打包、用到才载入。
-// 本文件不再挂载页面（原来的 createRoot 在 app/entry.tsx）。地址从 # 后面挪到了路径上：route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
+// 地址：旧地址换成新地址（movedRoute），由地址算出边栏高亮哪一项、页名（routeInfo）。选页在 native/registry.tsx，外壳在 app/Shell.tsx，挂载在 app/entry.tsx。
+// route 是「路径 + 参数」，写法与原来 # 后面那一段相同。
 import { go as navTo } from './bridge';
 import { useEffect } from 'react';
 import type { Me } from './api';
@@ -83,7 +82,7 @@ export function movedRoute(route: string): string | null {
 export interface ShellState { me: Me; inTopic: boolean; hrNav: HrNav; canNotice: boolean; finmeet: boolean; liveKind: string | null }
 type Page = [string, string];
 
-// 由地址算出：边栏高亮哪一项、所在的组、页名、纵览页。外壳和 LegacyPage 共用
+// 由地址算出：边栏高亮哪一项、所在的组、页名、纵览页。外壳和选页共用
 export function routeInfo(route: string, s: ShellState) {
   const { me, inTopic, hrNav, liveKind } = s;
   // 边栏六组和各页的可见性见 nav.ts

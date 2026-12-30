@@ -163,7 +163,7 @@ function MailBody({ id, out, files, setAct }: { id: string; out: boolean; files:
 
 // 决定：送审的内容、是不是同一人、中心负责人的决定和结果
 function Decision({ card, can, setAct, submit, me }: { card: CandCard; can: (k: string) => boolean; setAct: (a: Act) => void; submit?: () => void; me: Me }) {
-  const c = card.candidate!, j = card.join, d = card.decision, r = card.result, ask = card.same_name.filter((p) => ['left', 'pending'].includes(p.status));
+  const c = card.candidate!, j = card.join, r = card.result, ask = card.same_name.filter((p) => ['left', 'pending'].includes(p.status));
   const same = (p?: { id: string; name: string }): Act => ({ title: p ? t('是同一个人？') : t('不是同一个人？'), submitLabel: p ? t('是同一个人') : t('不是同一个人'), hint: p ? t('录用后接着用这份档案，不另建一份。') : t('录用后另建一份档案。'), fields: [], run: () => rpc('check_candidate_person', { id: c.id, person: p?.id ?? null }).then(() => notify.ok(t('已核对'))) });
   return <>
     {!j && !['hired', 'reject', 'withdrawn'].includes(c.status) && <Empty action={submit && <Button onClick={submit}>{t('不面试，直接送决定')}</Button>}>{can('submit_candidate') ? t('还没有送决定。') : t('还没有送决定，面试通过后再送。')}</Empty>}

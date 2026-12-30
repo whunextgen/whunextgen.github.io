@@ -126,7 +126,7 @@ export function FormSheet({ open, onClose, title, description, children, detent 
             </button>
             <div className="grid grid-cols-[minmax(44px,auto)_1fr_minmax(44px,auto)] items-center gap-2 px-4 pt-1 pb-3">
               <div>{edit ? cancel : leading}</div>
-              <Primitive.Title className="min-w-0 truncate text-center text-title font-semibold">{title}</Primitive.Title>
+              <Primitive.Title className="line-clamp-2 min-w-0 text-center text-title leading-tight font-semibold break-words">{title}</Primitive.Title>
               <div className="flex justify-end">{edit ? done : close}</div>
             </div>
             {description ? <Primitive.Description asChild><div className="px-4 pb-3 text-sub text-muted-foreground">{description}</div></Primitive.Description>

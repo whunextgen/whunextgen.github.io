@@ -105,7 +105,6 @@ export function PoolPage({ me }: { me: Me }) {
   });
   const price = (r: Resource) => (r.unit_price != null ? num(r.unit_price) : null);
   const cost = pool.reduce((s, p) => s + p.buy * (price(p.r) ?? 0), 0);
-  const options = (kind: string) => active.filter((r) => r.kind === kind).map((r): [string, string] => [r.id, `${r.name}${r.total != null ? t('，余 {0}', { 0: qty(num(r.total) - num(r.allocated), r.unit) }) : ''}`]);
   const { approve, reject, fulfil } = poolActs(active);
 
   return <>
@@ -275,15 +274,14 @@ export function StockPage({ me }: { me: Me }) {
         { label: t('需补货'), value: <Bad on={low > 0}>{low}</Bad>, sub: t('接口用量达八成，或库存已发完') }]} />}
       tabs={<Segmented value={tab} onChange={setTab} label={t('资产盘点')} options={[['api', t('接口额度')], ['asset', t('资产与库存')]]} />} secs={[
       { key: tab === 'api' ? t('接口账号') : t('资产与库存'), body: list.length === 0 ? <Empty>{tn('暂无已登记的{0}。', { 0: KIND[tab] })}</Empty> : <>
-        <Table stack className={TIGHT} label={tab === 'api' ? t('接口账号') : t('资产与库存')} align={tab === 'api' ? ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'l', 'r'] : ['l', 'l', 'r', 'r', 'r', 'r', 'l', 'r', 'r']}
-          head={tab === 'api' ? [t('名称'), t('账号'), t('总配额'), t('已分配'), t('已用'), t('服务商余额'), t('在途需求'), t('密钥'), ''] : [t('名称'), t('编号'), t('库存'), t('已发出'), t('剩余'), t('单价'), t('存放'), t('在途需求'), '']}
+        <Table stack className={TIGHT} label={tab === 'api' ? t('接口账号') : t('资产与库存')} align={tab === 'api' ? ['l', 'r', 'r', 'r', 'r', 'r', 'l', 'r'] : ['l', 'l', 'r', 'r', 'r', 'r', 'l', 'r', 'r']}
+          head={tab === 'api' ? [t('名称'), t('总配额'), t('已分配'), t('已用'), t('服务商余额'), t('在途需求'), t('密钥'), ''] : [t('名称'), t('编号'), t('库存'), t('已发出'), t('剩余'), t('单价'), t('存放'), t('在途需求'), '']}
           rows={resCut.list.map((r) => { const left = r.total == null ? null : num(r.total) - num(r.allocated); return [
-            <div className="[word-break:normal] md:min-w-28"><a className={LINK} href={`#/res/${r.id}`}>{r.name}</a>{!r.active && <Tag className="ml-2">{t('已停用')}</Tag>}{spec(r) && <Sub>{spec(r)}</Sub>}{r.note && <Sub>{r.note}</Sub>}</div>,
-            r.ref ? <span className="tabular-nums">{r.ref}</span> : '—',
+            <div className="[word-break:normal] md:min-w-28"><a className={LINK} href={`#/res/${r.id}`}>{r.name}</a>{!r.active && <Tag className="ml-2">{t('已停用')}</Tag>}{spec(r) && <Sub>{spec(r)}</Sub>}{tab === 'api' && r.ref && <Sub>{t('账号')} {r.ref}</Sub>}{r.note && <Sub>{r.note}</Sub>}</div>,
             ...(tab === 'api' ? [r.total == null ? t('不限') : qty(r.total, r.unit), <>{qty(r.allocated, r.unit)}<Sub>{r.holders} {t('人')}</Sub></>, <Bad on={r.total != null && num(r.used) >= num(r.total) * 0.8}>{qty(r.used, r.unit)}</Bad>,
               r.balance != null ? <>{money(r.balance)}{r.currency ? ` ${r.currency}` : ''}<Sub>{day(r.balance_on)}</Sub></> : '—', num(r.asked) > 0 ? qty(r.asked, r.unit) : '—',
               r.has_secret ? <span className="flex flex-wrap items-center gap-2 whitespace-nowrap">{r.secret_hint ?? t('已保存')}{keyView && <Button size="sm" onClick={() => setKey({ kind: 'resource', id: r.id, name: r.name })}>{t('查看')}</Button>}</span> : <span className="whitespace-nowrap text-muted-foreground">{t('未保存')}</span>]
-              : [r.total == null ? t('单件') : qty(r.total, r.unit), r.total == null ? (r.holders ? t('在用') : t('在库')) : qty(r.allocated, r.unit), left == null ? '—' : <Bad on={left <= 0}>{qty(left, r.unit)}</Bad>, r.unit_price != null ? money(r.unit_price) : '—',
+              : [r.ref ? <span className="tabular-nums">{r.ref}</span> : '—', r.total == null ? t('单件') : qty(r.total, r.unit), r.total == null ? (r.holders ? t('在用') : t('在库')) : qty(r.allocated, r.unit), left == null ? '—' : <Bad on={left <= 0}>{qty(left, r.unit)}</Bad>, r.unit_price != null ? money(r.unit_price) : '—',
                 <>{r.location ?? '—'}{r.bundle && <Sub>{t('随附')} {r.bundle}</Sub>}</>, num(r.asked) > 0 ? qty(r.asked, r.unit) : '—']),
             <Row>{r.active && <Button size="sm" onClick={() => setAct(giveAct(r))}>{t('分配')}</Button>}
               {r.active && (r.kind === 'api' || r.total != null) && <Button size="sm" onClick={() => setAct(stockAct(r))}>{r.kind === 'api' ? t('充值') : t('入库')}</Button>}
@@ -292,12 +290,12 @@ export function StockPage({ me }: { me: Me }) {
       { key: tab === 'api' ? t('额度台账') : t('领用台账'), sub: tab === 'api' ? t('各人名下资源') : t('谁在用、从哪天到哪天'), body: <>
         <Segmented className="mb-3" value={seg} label={t('状态')} onChange={(k) => { setPast(k === 'all'); setOff(k === 'off'); }}
           options={[['now', `${t('在用')} ${kinds.filter((a) => a.current).length}`], ['all', `${t('全部')} ${kinds.length}`], ...(tab === 'asset' && offline.length > 0 ? [['off', `${t('使用人已不在线下')} ${offline.length}`] as ['off', string]] : [])]} />
-        {allocs.length === 0 ? <Empty>{t('暂无记录。')}</Empty> : <><Table stack className={TIGHT} label={tab === 'api' ? t('额度台账') : t('领用台账')} align={['l', 'l', 'r', ...(tab === 'api' ? ['r', 'r'] : ['l', 'l']) as ('l' | 'r')[], 'l', 'l', ...(tab === 'api' ? ['l'] : []) as 'l'[], 'l', 'r']}
-          head={[tab === 'api' ? t('接口') : t('资产'), t('使用人'), tab === 'api' ? t('额度') : t('数量'), ...(tab === 'api' ? [t('已用'), t('剩余')] : [t('编号'), t('存放')]), t('起始'), t('到期'), ...(tab === 'api' ? [t('密钥')] : []), t('状态'), '']}
+        {allocs.length === 0 ? <Empty>{t('暂无记录。')}</Empty> : <><Table stack className={TIGHT} label={tab === 'api' ? t('额度台账') : t('领用台账')} align={['l', 'l', 'r', ...(tab === 'api' ? ['r', 'r'] : ['l', 'l']) as ('l' | 'r')[], 'l', ...(tab === 'api' ? ['l'] : []) as 'l'[], 'l', 'r']}
+          head={[tab === 'api' ? t('接口') : t('资产'), t('使用人'), tab === 'api' ? t('额度') : t('数量'), ...(tab === 'api' ? [t('已用'), t('剩余')] : [t('编号'), t('存放')]), `${t('起始')} / ${t('到期')}`, ...(tab === 'api' ? [t('密钥')] : []), t('状态'), '']}
           rows={allocCut.list.map((a) => { const rest = a.quota != null && a.used != null ? num(a.quota) - num(a.used) : null; return [
             <>{a.resource_name}{a.note && <Sub>{a.note}</Sub>}</>, <span className="whitespace-nowrap">{a.user_name}{a.device_off && <Sub>{a.device_off === 'blank' ? t('参与方式没填') : DEVICE_OFF[a.device_off]}</Sub>}{a.request_id && <Sub>{t('经申请')}</Sub>}</span>, qty(a.quota, a.unit),
             ...(tab === 'api' ? [<>{a.used == null ? t('未回写') : qty(a.used, a.unit)}{a.used_on && <Sub>{t('截至')} {day(a.used_on)}</Sub>}</>, rest == null ? '—' : <Bad on={rest <= num(a.quota) * 0.1}>{qty(rest, a.unit)}</Bad>] : [a.asset_no ?? '—', a.location ?? '—']),
-            <span className="whitespace-nowrap">{day(a.from_date)}</span>, <span className="whitespace-nowrap">{a.to_date ? day(a.to_date) : t('长期')}</span>, ...(tab === 'api' ? [a.has_secret ? <span className="whitespace-nowrap">{a.secret_hint ?? t('已保存')}</span> : a.returned_on ? '—' : <span className="whitespace-nowrap text-muted-foreground">{t('未发放')}</span>] : []),
+            <span className="whitespace-nowrap">{day(a.from_date)}<span className="md:block"><span className="md:hidden"> / </span>{a.to_date ? day(a.to_date) : t('长期')}</span></span>, ...(tab === 'api' ? [a.has_secret ? <span className="whitespace-nowrap">{a.secret_hint ?? t('已保存')}</span> : a.returned_on ? '—' : <span className="whitespace-nowrap text-muted-foreground">{t('未发放')}</span>] : []),
             a.returned_on ? <Status tone="off">{day(a.returned_on)} {tab === 'api' ? t('收回') : t('归还')}</Status> : a.current ? <Status tone="doing">{t('在用')}</Status> : <Status tone="alert">{t('已到期')}</Status>,
             !a.returned_on && <Row>
               <Button size="sm" onClick={() => setAct(useAct(a))}>{tab === 'api' ? t('回写用量') : t('编号存放')}</Button>

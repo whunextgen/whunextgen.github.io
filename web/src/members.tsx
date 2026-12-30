@@ -14,7 +14,7 @@ interface Review { id: string; term: string; user_id: string; user_name: string;
 interface Record_ { id: string; term_from: string; term_to: string; units: string | null; path_done: number; path_titles: string | null; snapshots: number; queries: number; queries_raised: number;
   spent: string; spent_count: number; lecture_total: number; lecture_ok: number; seminar_total: number; seminar_ok: number }
 
-const REV: Record<Review['status'], [string, string]> = { open: ['warn', t('审阅中')], voting: ['warn', t('待中心负责人决定')], leave_pending: ['warn', t('待中心负责人决定')], done: ['ok', t('已办结')] };
+const REV: Record<Review['status'], [string, string]> = { open: ['pri', t('审阅中')], voting: ['warn', t('待中心负责人决定')], leave_pending: ['warn', t('待中心负责人决定')], done: ['ok', t('已办结')] };
 const plus = (n: number) => new Date(Date.now() + n * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
 const LAB = { normal: t('正常'), improve: t('需改进'), leave: t('建议退组') } as Record<string, string>;
 

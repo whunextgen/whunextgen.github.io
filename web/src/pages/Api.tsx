@@ -108,8 +108,7 @@ export function ApiPage({ me }: { me: Me }) {
 
       <Pane title={t('额度台账')} note={t('按服务商账户')}>
         {apis.length === 0 ? <Empty>{t('还没有登记接口额度。')}</Empty> : <PlainTable label={t('额度台账')} rows={apis} id={(r) => r.id} cols={[
-          { label: t('资源'), cell: (r) => <><a href={`#/res/${r.id}`} className="hover:text-brand hover:underline">{r.name}</a>{r.unit_granted != null && <Sub>{t('研究单元 key 用')}</Sub>}</> },
-          { label: t('服务商 · 模型'), cell: (r) => [r.provider, r.model].filter(Boolean).join(' · ') || '—' }, { label: t('计价单位'), nw: true, cell: (r) => r.unit ?? '—' },
+          { label: t('资源'), cell: (r) => <><a href={`#/res/${r.id}`} className="hover:text-brand hover:underline">{r.name}</a>{[r.provider, r.model, r.unit].some(Boolean) && <Sub>{[r.provider, r.model, r.unit].filter(Boolean).join(' · ')}</Sub>}{r.unit_granted != null && <Sub>{t('研究单元 key 用')}</Sub>}</> },
           { label: t('总配额'), r: true, cell: (r) => <>{qty(r.total, r.unit)}{r.fx_rate && <Sub>{t('汇率 {0}', { 0: r.fx_rate })}</Sub>}</> },
           { label: t('已分发'), r: true, cell: (r) => qty(r.allocated, r.unit) },
           { label: t('余额'), r: true, cell: (r) => (r.balance != null ? <>{qty(r.balance, r.unit)}{r.balance_on && <Sub>{day(r.balance_on)}</Sub>}</> : '—') },
@@ -119,8 +118,8 @@ export function ApiPage({ me }: { me: Me }) {
 
       <Pane title={t('研究单元的 key')} note={t('{0} 个单位有 key', { 0: withKey.length })}>
         {units.length === 0 ? <Empty>{t('还没有研究单元换得 API 额度。')}</Empty> : <PlainTable label={t('研究单元的 key')} rows={units} id={(u) => u.project_id} cols={[
-          { label: t('研究单元'), wide: true, cell: (u) => <><a href={unitHref(u.project_id)} className="hover:text-brand hover:underline">{u.project_name}</a><Sub>{u.project_code}</Sub></> },
-          { label: t('负责人'), nw: true, cell: (u) => u.owner_name ?? '—' }, { label: t('累计额度'), r: true, cell: (u) => qty(u.api_quota, u.api_unit) },
+          { label: t('研究单元'), wide: true, cell: (u) => <><a href={unitHref(u.project_id)} className="hover:text-brand hover:underline">{u.project_name}</a><Sub>{[u.project_code, u.owner_name].filter(Boolean).join(' · ')}</Sub></> },
+          { label: t('累计额度'), r: true, cell: (u) => qty(u.api_quota, u.api_unit) },
           { label: t('最近兑换'), cell: (u) => <When v={u.last_bought_at} /> },
           { label: t('Key'), nw: true, cell: (u) => (u.has_key ? <code>{u.key_hint ?? '…'}</code> : <Status tone="wait">{t('未保存')}</Status>) },
           { label: t('保存于'), cell: (u) => <When v={u.key_set_at} /> },

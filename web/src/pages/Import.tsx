@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ApiError, rpc, subjectsOf, useViews, type Card, type CardPick, type ExpenseType, type LinePick, type Req, type Subject } from '../api';
 import { day, money, num, today } from '../base';
 import { Button, Empty, Input, Labeled, Loading, Note, SectionHead, Segmented, SelectBox, Status, TableBox, Textarea } from '../native/kit';
+import { FilePick } from '../native/filePick';
 import { Checkbox } from '../components/ui/checkbox';
 import { t, tn } from '../i18n';
 
@@ -169,7 +170,7 @@ export function SchoolImport({ finance }: { finance: boolean }) {
         <>
           {ways}
           <Labeled id="imp-1" label={t('上传导出的文件（CSV 或制表符分隔的文本；Excel 文件请先另存为 CSV）')}>
-              <input id="imp-1" type="file" className="block w-full text-sub max-md:min-h-11" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) f.arrayBuffer().then((b) => load(decode(b))); e.target.value = ''; }} /></Labeled>
+              <FilePick id="imp-1" label={t('选择文件')} accept=".csv,.tsv,.txt,text/csv,text/plain" onPick={(f) => f.arrayBuffer().then((b) => load(decode(b)))} /></Labeled>
           <Labeled className="mt-4" id="imp-2" label={t('或在 Excel 中选中表头和数据，复制后粘贴至此处')}>
               <Textarea id="imp-2" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={COLS[kind].map((c) => c.label).join('\t')} /></Labeled>
           <div className="my-3 flex flex-wrap items-center gap-2"><Button size="sm" disabled={!paste.trim()} onClick={() => load(paste)}>{t('读取')}</Button></div>
@@ -313,7 +314,7 @@ export function Backfill() {
         <Labeled id="imp-4" label={t('默认支出类型（表中未注明或未识别类型的行按此处理）')}>
               <SelectBox id="imp-4" value={defType} onChange={(x) => setDefType(x)} blank={t('不设默认')} options={data.types.map((tv): [string, string] => [tv.id, tv.name])} /></Labeled>
         <Labeled id="imp-5" label={t('上传 CSV 文件（Excel 文件请先另存为 CSV）')}>
-              <input id="imp-5" type="file" className="block w-full text-sub max-md:min-h-11" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) f.arrayBuffer().then((b) => readTable(decode(b))); e.target.value = ''; }} /></Labeled>
+              <FilePick id="imp-5" label={t('选择文件')} accept=".csv,.tsv,.txt,text/csv,text/plain" onPick={(f) => f.arrayBuffer().then((b) => readTable(decode(b)))} /></Labeled>
       </div>
       <Labeled className="mt-4" id="imp-6" label={t('或粘贴表格')}>
               <Textarea id="imp-6" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={BF_COLS.map((c) => c.label).join('\t')} /></Labeled>
