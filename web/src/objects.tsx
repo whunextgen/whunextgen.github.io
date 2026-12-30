@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { rpc, useViews, type Me, type PeoplePick } from './api';
-import { ActionDialog, Badge, Empty, Loading, day, today, type Field } from './ui';
-import { AXES, draftOf, sessionOf, type AttendEvent, type Pitch, type Query, type Seminar, type Snapshot } from './iterate';
+import { rpc, useViews, type PeoplePick } from './api';
+import { ActionDialog, Badge, Empty, Loading, day, type Field } from './ui';
+import { AXES, draftOf, sessionOf, type Pitch, type Query, type Snapshot } from './iterate';
 import type { Assessment } from './growth';
-import { SeminarChat, SessionList } from './schedule';
 import { t, tn } from './i18n';
 import { SnapshotViewer, ViewerDialog, viewsInZhengze } from './pdfview';
 import { unitHref } from './unitBasics';
@@ -140,41 +139,6 @@ export function AssessmentPage({ id }: { id: string }) {
         {a.mine && open && <button className="ghost sm" onClick={() => setAct({ title: t('撤回申请'), label: t('撤回'), fields: [], run: () => rpc('withdraw_assessment', { id: a.id }) })}>{t('撤回申请')}</button>}
       </div>}
       {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} danger={act.danger} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
-    </div>
-  );
-}
-
-// ---------- 研讨会 ----------
-export function SeminarPage({ code }: { code: string }) {
-  const { data, error, reload } = useViews<{ s: Seminar[]; pitches: Pitch[]; events: AttendEvent[] }>({ s: ['seminar', { code }], pitches: ['snapshot_pitch', { seminar: code }], events: ['attend_event', { seminar: code }] }, code);
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return <Loading error={error} />;
-  const s = data.s[0];
-  if (!s) return <Empty>{t('研讨会不存在。')}</Empty>;
-  const meetOf = (x: Pitch) => day(x.meet_period ?? x.period_start);   // 提前申请的按本场那一期（0276）
-  const byPeriod = [...new Set(data.pitches.map(meetOf))].sort().reverse();
-  return (
-    <div className="wb">
-      <Head crumb={<><a href="#/iterate">{t('迭代')}</a> {t('› 主题研讨会')}</>} title={t('{name}主题研讨会', { name: s.name })} eyebrow={t('组织者 {0} · 主题只是开会的名目，研究单元和课题不固定归入某一个', { 0: s.organizer_name ?? t('尚未指定') })} />
-      <SeminarChat code={s.code} chatName={s.chat_name ?? null} hasChat={!!s.has_chat} mine={s.mine} onCalendar={s.on_calendar !== false} />
-      <SessionList kind="seminar" seminar={s.code} canSchedule={s.mine} title={t('下一次与排期')} />
-      {byPeriod.length === 0 ? <Empty>{t('还没有阶段稿提交给这个研讨会。')}</Empty> : byPeriod.map((p) => { const rows = data.pitches.filter((x) => meetOf(x) === p); return (
-        <section className="wb-sec" key={p}>
-          <h3>{day(p)} {t('起一期')} <span className="h3sub">{rows.length} {tn('份 · 接收 {length} 份', { length: rows.filter((x) => x.status === 'accepted' || x.status === 'closed').length })}</span></h3>
-          <div className="scroll"><table className="wb-table">
-            <thead><tr><th>{t('稿件')}</th><th>{t('阶段稿')}</th><th>{t('状态')}</th><th className="r">{t('新记质疑')}</th><th className="r">{t('再次提出')}</th><th /></tr></thead>
-            <tbody>{rows.map((x) => { return <tr key={x.id}><td>{x.project_name}<span className="sub2">{x.project_code}</span></td>
-              <td><a href={`#${draftOf(x)}`}>{tn('第 {seq} 次', { seq: x.seq })}</a>{x.session_on && <span className="sub2">{sessionOf(x)}</span>}</td><td><Badge tone={PITCH[x.status][0]}>{PITCH[x.status][1]}</Badge></td>
-              <td className="r">{x.new_queries}</td><td className="r">{x.again_queries}</td>
-              <td>{x.status === 'accepted' && <button className="ghost sm" onClick={() => setAct({ title: t('写质疑：{0}', { 0: x.project_name }), label: t('交卡'),
-                hint: <>{tn('先读阶段稿：{0}。会前写的卡和会上写的一样，组织者整理后，结束讨论时记在你名下（记入「利」）。', { 0: <a href={x.link} target="_blank" rel="noreferrer">{t('打开稿件')}</a> })}</>,
-                fields: [{ name: 'axis', label: t('针对哪一问'), options: AXES.map(([k, n, d]): [string, string] => [k, t('{n}：{d}', { n, d })]) }, { name: 'body', label: t('质疑'), type: 'area' }],
-                run: (v) => rpc('submit_query_draft', { pitch: x.id, axis: v.axis, body: v.body, parent: null }) })}>{t('写质疑')}</button>}</td></tr>; })}</tbody>
-          </table></div>
-        </section>); })}
-      {data.events.length > 0 && <section className="wb-sec"><h3>{t('出勤')} <span className="h3sub">{data.events.length} {t('次会')}</span></h3>
-        <ul className="path-hist">{[...data.events].sort((a, b) => b.held_on.localeCompare(a.held_on)).map((e) => <li key={e.id}>{day(e.held_on)}{e.title ? ` · ${e.title}` : ''}{tn('：签到 {present} 人', { present: e.present })}</li>)}</ul></section>}
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={(v) => act.run(v).then(reload)} onClose={() => setAct(null)} />}
     </div>
   );
 }

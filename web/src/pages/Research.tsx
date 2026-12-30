@@ -1,25 +1,10 @@
-import { go as navTo } from '../bridge';
-import { useEffect, useState, type ReactNode } from 'react';
-import { useViews, type Me, type Project, type ProjectTag, type ResearchUnit, type UnitApply } from '../api';
-import { hostsUnits } from '../hosts';
-import { Badge, Empty, Loading, can, day } from '../ui';
+import { type ReactNode } from 'react';
+import { useViews, type Me, type Project, type ResearchUnit } from '../api';
+import { Empty, Loading, day } from '../ui';
 import { ReviewSummary, SUB_STATUS } from '../review';
-import { AchievementList, KIND, MilestoneFeed } from '../milestones';
-import { UNIT_STATUS, UnitStatusBadge, unitHref } from '../unitBasics';
-import { ProjectEditDialog } from './Projects';
-import { UnitApplyCard } from './Apply';
+import { KIND, MilestoneFeed } from '../milestones';
 import { t, tn } from '../i18n';
-import { RESEARCH_TABS, researchHref, topicHref, type ResearchTab } from '../nav';
-
-// 「研究」一组：研究目录（#/research，两栏：目录、研究单元申请）、研究纵览（#/s-research）、成果（#/outcome，原里程碑与成果 #/milestones）。
-// 课题管钱，研究单元管迭代：这几页只看迭代（状态、本期阶段稿、投稿），不列任何预算数字；钱在课题页和「经费使用」。
-// 数据取 api.research_unit（0301），与 MCP 的 research_units 同一张视图、同一套可见性。
-
-// 筛选：进行中（默认，申请中的也列出）、我参与的、本期未交（进行中而本期阶段稿还没交）。地址 #/research/<筛选>，或 #/research/<研究单元> 定位到那一行
-export type DirFilter = 'active' | 'mine' | 'missing';
-const FILTERS: [DirFilter, string][] = [['active', t('进行中')], ['mine', t('我参与的')], ['missing', t('本期未交')]];
-const UUID = /^[0-9a-f-]{36}$/;
-const ORDER: Record<string, number> = { active: 0, applying: 1, ended: 2 };
+import { topicHref, type ResearchTab } from '../nav';
 // 最近里程碑（0303 起取里程碑表）：本稿最近的一个点——类型、日期，投稿和评审结果再带会议、轮次与那一轮的状态
 export const milestone = (u: ResearchUnit) => {
   if (!u.milestone_kind) return '';
@@ -28,103 +13,10 @@ export const milestone = (u: ResearchUnit) => {
   const st = (u.milestone_kind === 'submit' || u.milestone_kind === 'review') && u.milestone_status ? SUB_STATUS[u.milestone_status] ?? u.milestone_status : '';
   return [k, where, st, u.milestone_on ? day(u.milestone_on) : ''].filter(Boolean).join(' · ');
 };
-const statusText = (u: ResearchUnit) => `${UNIT_STATUS[u.unit_status]}`;
 
 // 研究目录分两栏：目录（课题与研究单元，默认）、研究单元申请（原 #/apply 的下半页）。
 // 研究单元申请用原来的组件，流程、权限、数据不变；地址 #/research[/apply][/<参数>]，切栏只换地址不重载整页
 export const RESEARCH_TAB_NAMES: Record<ResearchTab, string> = { dir: t('目录'), apply: t('研究单元申请') };
-export function ResearchDir({ me, tab: tab0 = 'dir', arg = '' }: { me: Me; tab?: ResearchTab; arg?: string }) {
-  const [tab, setTab] = useState<ResearchTab>(tab0);
-  const [sub, setSub] = useState(arg);
-  const go = (k: ResearchTab) => { setTab(k); setSub(''); history.replaceState(history.state, '', researchHref(k)); };
-  return (
-    <>
-      <div className="top"><h2>{t('研究目录')}</h2>
-        <div className="acts"><a className="btn" href={researchHref('apply', 'new')}>{t('申请研究单元')}</a></div></div>
-      <div className="tabs" role="tablist" style={{ marginBottom: 16 }}>{RESEARCH_TABS.map((k) => <button key={k} role="tab" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => go(k)}>{RESEARCH_TAB_NAMES[k]}</button>)}</div>
-      {tab === 'apply' ? <UnitApplyCard me={me} focus={sub || undefined} />
-        : <DirList key={sub} me={me} arg={sub} />}
-    </>
-  );
-}
-
-function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
-  const { data, error, reload } = useViews<{ units: ResearchUnit[]; projects: Project[]; tags: ProjectTag[]; uapps: UnitApply[] }>({
-    units: ['research_unit'], projects: ['project'], tags: ['project_tag'], uapps: ['unit_apply'] });
-  const focus = UUID.test(arg) ? arg : '';
-  const [f, setF] = useState<DirFilter>(() => (FILTERS.some(([k]) => k === arg) ? arg as DirFilter : 'active'));
-  const [showEnded, setShowEnded] = useState(false);
-  const [newTopic, setNewTopic] = useState(false);
-  const focusEnded = !!focus && !!data?.units.some((u) => u.id === focus && u.unit_status === 'ended');
-  useEffect(() => { if (focusEnded) setShowEnded(true); }, [focusEnded]);
-  useEffect(() => { if (!data || !focus) return; document.getElementById(`ru-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [data, focus, showEnded]);
-  if (!data) return <Loading error={error} />;
-  const staff = can(me, 'budget.setup'), recorder = can(me, 'budget.evaluate');
-  const pick = (k: DirFilter) => { setF(k); history.replaceState(history.state, '', researchHref('dir', k === 'active' ? '' : k)); };
-  const ended = data.units.filter((u) => u.unit_status === 'ended').length;
-  const match = (u: ResearchUnit) => (u.unit_status !== 'ended' || showEnded) && (
-    f === 'mine' ? u.mine
-    : f === 'missing' ? u.unit_status === 'active' && !u.snapshot_in
-    : true);
-  const waiting = new Set(data.tags.filter((tv) => tv.proposed).map((tv) => tv.id));
-  const star = new Set(data.tags.filter((tv) => tv.morningstar).map((tv) => tv.id));
-  // 课题：在用的在前，按编号；看不到的课题（已停用而本人不是财务岗）按研究单元带出的编号和名称成组
-  const bigs = data.projects.filter((p) => p.layer !== 'paper');
-  const topics = bigs.filter(hostsUnits).sort((a, b) => Number(b.active) - Number(a.active) || a.code.localeCompare(b.code));
-  const extra = [...new Map(data.units.filter((u) => !topics.some((p) => p.id === u.topic_id)).map((u) => [u.topic_id ?? '', u])).values()];
-  const groups: { id: string; code: string; name: string; p?: Project }[] = [
-    ...topics.map((p) => ({ id: p.id, code: p.code, name: p.name, p })),
-    ...extra.map((u) => ({ id: u.topic_id ?? '', code: u.topic_code ?? '', name: u.topic_name ?? t('未挂课题') }))];
-  const publics = bigs.filter((p) => !hostsUnits(p) && p.active).sort((a, b) => a.code.localeCompare(b.code));
-  const unitsOf = (gid: string) => data.units.filter((u) => (u.topic_id ?? '') === gid);
-  // 研究单元申请待本人办理的（中心负责人决定）：办理在本页「研究单元申请」一栏
-  const todo = data.uapps.filter((u) => u.proposed && !u.return_note && me.role === 'director' && !!u.parent_ok_at).length;
-  const shown = groups.map((g) => ({ g, all: unitsOf(g.id), rows: unitsOf(g.id).filter(match).sort((a, b) => ORDER[a.unit_status] - ORDER[b.unit_status] || a.code.localeCompare(b.code)) }))
-    .filter(({ g, rows }) => rows.length > 0 || (f === 'active' && (g.p?.active ?? false)) || (f === 'mine' && g.p?.owner_id === me.id));
-  const go = (id: string) => { navTo(unitHref(id).slice(1)); };
-  return (
-    <>
-      <p className="lede">{tn('课题管钱，研究单元管迭代。这里按课题列出全部研究单元：状态、本期阶段稿交了没有、最近里程碑。阶段稿、质疑和投稿全中心公开，这一页不列预算；预算和支出在课题页和「{0}」。点一行进入研究单元主页，点课题名称进入课题页。', { 0: <a href="#/s-finance">{t('财务')}</a> })}</p>
-      {todo > 0 && <p className="msg warn">{tn('有 {n} 份研究单元申请等你办理，在「{0}」一栏里同意、退回或核对。', { n: todo, 0: <a href={researchHref('apply')}>{t('研究单元申请')}</a> })}</p>}
-      <div className="tabs" style={{ marginBottom: 12, alignItems: 'center' }}>
-        {FILTERS.map(([k, label]) => <button key={k} className="sm" aria-pressed={f === k} onClick={() => pick(k)}>{label}</button>)}
-        {ended > 0 && <label className="sub2"><input type="checkbox" checked={showEnded} onChange={(e) => setShowEnded(e.target.checked)} /> {t('显示已结束（{n} 个）', { n: ended })}</label>}
-        {staff && <button className="ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setNewTopic(true)}>{t('新立课题')}</button>}
-      </div>
-      {shown.length === 0 && publics.length === 0 ? <Empty>{f === 'mine' ? t('本人不在任何研究单元里。去哪个研究单元由中心负责人安排，也可以申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('暂无研究单元。')}</Empty> : (
-        <section className="card research-dir">
-          {shown.length === 0 && <Empty>{f === 'mine' ? t('本人不在任何研究单元里。去哪个研究单元由中心负责人安排，也可以申请成立研究单元。') : f === 'missing' ? t('进行中的研究单元本期都交了阶段稿。') : t('没有符合的研究单元。')}</Empty>}
-          {shown.length > 0 && <div className="scroll"><table>
-            <thead><tr><th>{t('编号')}</th><th>{t('研究单元 · 负责人')}</th><th>{t('状态')}</th><th>{t('本期阶段稿')}</th><th>{t('最近里程碑')}</th></tr></thead>
-            {shown.map(({ g, all, rows }) => { const live = all.filter((u) => u.unit_status === 'active'), inN = live.filter((u) => u.snapshot_in).length;
-              return <tbody key={g.id || 'none'}>
-                <tr className="grp"><th colSpan={6}>
-                  {g.p?.seen ? <a href={topicHref(g.id)}>{g.code} {g.name}</a> : <>{g.code} {g.name}</>}
-                  {waiting.has(g.id) && <> <Badge tone="warn">{t('待立项')}</Badge></>}{star.has(g.id) && <> <Badge>{t('晨星')}</Badge></>}{g.p && !g.p.active && <> <Badge>{t('已停用')}</Badge></>}
-                  <span className="sub2" style={{ marginLeft: 10 }}>{tn('{n} 个单元 · 本期已交 {x}/{n}', { n: live.length, x: inN })}{g.p?.owner_name ? t(' · 课题负责人 {0}', { 0: g.p.owner_name }) : ''}{g.p ? t(' · 成员 {n} 人', { n: g.p.members }) : ''}</span></th></tr>
-                {rows.length === 0 && <tr><td colSpan={6}><span className="sub2" style={{ marginLeft: 0 }}>{t('暂无研究单元')}</span></td></tr>}
-                {rows.map((u) => (
-                  <tr key={u.id} id={`ru-${u.id}`} className={`click${focus === u.id ? ' hl' : ''}`} style={u.unit_status === 'ended' ? { opacity: .6 } : undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) go(u.id); }}>
-                    <td className="mono">{u.code}</td>
-                    <td><a href={unitHref(u.id)}>{u.name}</a><span className="sub2">{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</span></td>
-                    <td><UnitStatusBadge s={u.unit_status} /></td>
-                    <td>{u.unit_status !== 'active' ? <span className="sub2" style={{ marginLeft: 0 }}>—</span> : u.snapshot_in ? <a href={`#/snapshot/${u.snapshot_id}`}><Badge tone="ok">{t('已交')}</Badge></a> : <span className="sub2" style={{ marginLeft: 0 }}>{t('未交')}</span>}</td>
-                    <td className="wrap">{milestone(u) || <span className="sub2" style={{ marginLeft: 0 }}>—</span>}</td>
-                  </tr>))}
-              </tbody>; })}
-          </table></div>}
-          {publics.length > 0 && <div className="scroll"><table>
-            <tbody><tr className="grp"><th colSpan={2}>{t('公共课题')}</th></tr>
-              {publics.map((p) => <tr key={p.id} className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navTo(topicHref(p.id).slice(1)); }}>
-                <td className="mono">{p.code}</td><td><a href={topicHref(p.id)}>{p.name}</a><span className="sub2">{t('公共 · 只有预算和支出，无单元')}</span></td></tr>)}</tbody>
-          </table></div>}
-          <p className="hint">{tn('本期是 {0} 起的两周。「本期已交」数的是进行中的研究单元本期交了阶段稿的个数。最近里程碑是本稿时间线上最近的一个点（投稿、评审结果、被拒、录用、发表等），全部的点和成果在「{1}」。已结束的研究单元只有负责人、名单里的人、财务岗和中心负责人看得到。', { 0: data.units[0] ? day(data.units[0].period_start) : '—', 1: <a href="#/outcome">{t('成果')}</a> })}</p>
-        </section>
-      )}
-      {newTopic && <ProjectEditDialog target="new" onClose={() => setNewTopic(false)} onDone={reload} />}
-    </>
-  );
-}
 
 // 研究汇总（「研究」组标题）：本期进度按课题一行，最近里程碑（投稿与评审）
 export function ResearchSummary({ me }: { me: Me }) {

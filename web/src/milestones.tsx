@@ -222,24 +222,6 @@ export function MilestoneFeed({ limit, filters = true }: { limit?: number; filte
   </>;
 }
 
-// 全中心的成果：一篇一条
-export function AchievementList() {
-  const { data } = useViews<{ achs: Achievement[] }>({ achs: ['achievement'] });
-  if (!data) return null;
-  const rows = [...data.achs].sort((a, b) => (b.publish_on ?? b.accept_on ?? b.created_at).localeCompare(a.publish_on ?? a.accept_on ?? a.created_at));
-  if (rows.length === 0) return <Empty>{t('还没有成果。研究单元登「录用」或「发表」点后自动生成。')}</Empty>;
-  return <div className="scroll"><table className="wb-table">
-    <thead><tr><th>{t('题目')}</th><th>{t('去向 · 年份')}</th><th>{t('作者')}</th><th>{t('研究单元')}</th><th>{t('状态')}</th></tr></thead>
-    <tbody>{rows.map((a) => { const href = linkOf(a); return <tr key={a.id}>
-      <td className="wrap">{href ? <a href={href} target="_blank" rel="noreferrer">{a.title}</a> : a.title}</td>
-      <td>{[a.venue, a.year].filter(Boolean).join(' · ') || '—'}</td>
-      <td className="wrap">{[a.author_names, a.other_authors].filter(Boolean).join(t('、')) || <span className="sub2" style={{ marginLeft: 0 }}>{t('未填')}</span>}</td>
-      <td><a href={`${unitHref(a.project_id, 'outcome')}`}>{a.name}</a><span className="sub2 blk">{a.code}</span></td>
-      <td><Badge tone="ok">{a.status === 'published' ? t('已发表') : t('已录用')}</Badge></td>
-    </tr>; })}</tbody>
-  </table></div>;
-}
-
 // 从 Aldine 交录用稿（0373）：用本人的 Aldine 登录编译研究单元绑定的项目，PDF 和版本号交给正则；这一轮投稿随之记为录用，生成成果和待核对的成果等级
 export function AcceptedFromAldine({ submission, aldine, onDone }: { submission: string; aldine: string; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);

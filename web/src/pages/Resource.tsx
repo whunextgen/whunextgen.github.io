@@ -14,7 +14,6 @@ export const RES_REQ: Record<ResReqStatus, [string, string]> = {
 export const qty = (v: string | number | null, unit: string | null) => (v == null ? '—' : `${num(v).toLocaleString(LOCALE)}${unit ? ` ${unit}` : ''}`);
 const spec = (o: { provider?: string | null; model?: string | null; spec?: string | null; category?: string | null }) => [o.provider, o.model, o.category, o.spec].filter(Boolean).join(' · ');
 const monthEnd = (d: string) => { const [y, m] = d.split('-').map(Number); return `${d.slice(0, 7)}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}`; };
-const soon = (d: string | null) => d != null && day(d) >= today() && day(d) <= new Date(Date.now() + 38 * 86400e3).toISOString().slice(0, 10);
 
 // 查看密钥：点了才取，取一次记一次；关掉就从页面上清掉
 export function SecretDialog({ kind, id, title, onClose }: { kind: SecretKind; id: string; title: string; onClose: () => void }) {
@@ -48,122 +47,6 @@ const keyAct = (kind: SecretKind, id: string, name: string, has: boolean): Act =
   fields: [{ name: 'secret', label: t('密钥'), required: !has }],
   run: (v) => secretSet(kind, id, v.secret.trim()),
 });
-
-// ---------- 申请与名下：所有人 ----------
-export function ResourcePage({ me }: { me: Me }) {
-  const staff = can(me, 'read.resource');
-  const { data, error, reload } = useViews<{ allocs: Allocation[]; plans: ResourcePlan[]; reqs: ResourceRequest[]; projects: Project[]; tags: ProjectTag[]; lines: LinePick[]; picks: ResourcePick[] }>({
-    allocs: ['allocation'], plans: ['resource_plan'], reqs: ['resource_request'], projects: ['project'], tags: ['project_tag'], lines: ['line_pick'], picks: ['resource_pick'],
-  });
-  const [act, setAct] = useState<Act | null>(null);
-  const [key, setKey] = useState<Allocation | null>(null);
-  if (!data) return <Loading error={error} />;
-
-  const mine = data.allocs.filter((a) => a.user_id === me.id && a.current).sort((a, b) => a.kind.localeCompare(b.kind) || a.resource_name.localeCompare(b.resource_name, 'zh'));
-  const myReqs = data.reqs.filter((r) => r.requested_by === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const toReview = data.reqs.filter((r) => r.status === 'pending' && r.my_project && r.requested_by !== me.id && !staff);
-  const { rest, pub, own, eligible, cannot, lineOpts, none, reqAct, decide } = resourceReqActs(me, data);
-
-  return (
-    <>
-      <div className="top"><h2>{t('资源申领')}</h2>
-        {/* 没有可选的资源计划时不打开表单，入口处说明缺什么（#119） */}
-        <div className="acts"><button disabled={!lineOpts('api').length} title={none('api') || undefined} onClick={() => setAct(reqAct('api'))}>{t('申请接口额度')}</button>
-          <button className="ghost" disabled={!lineOpts('asset').length} title={none('asset') || undefined} onClick={() => setAct(reqAct('asset'))}>{t('申领资产')}</button></div></div>
-      {(['api', 'asset'] as const).filter((k) => !lineOpts(k).length).map((k) => <div key={k} className="msg warn" role="status">{none(k)}</div>)}
-      <div className="tiles">
-        <Tile k={t('名下接口')} v={mine.filter((a) => a.kind === 'api').length} f={t('正在生效的额度')} />
-        <Tile k={t('名下资产')} v={mine.filter((a) => a.kind === 'asset').length} f={t('本人在用的设备和耗材')} />
-        <Tile k={t('在途申请')} v={myReqs.filter((r) => ['pending', 'reviewed', 'approved'].includes(r.status)).length} f={t('已提交、尚未分发')} />
-        <Tile k={t('即将到期')} v={mine.filter((a) => soon(a.to_date)).length} f={t('一个月内到期')} tone={mine.some((a) => soon(a.to_date)) ? 'warn' : ''} />
-      </div>
-
-      {toReview.length > 0 && (
-        <section className="card wide">
-          <h3>{t('待批示')} <span className="h3sub">{t('本人负责研究单元的成员资源申请')}</span></h3>
-          <div className="scroll"><table>
-            <thead><tr><th>{t('提交日期')}</th><th>{t('申请人')}</th><th>{t('研究单元 · 预算行')}</th><th>{t('资源')}</th><th className="r">{t('数量')}</th><th>{t('使用月份')}</th><th>{t('用途')}</th><th /></tr></thead>
-            <tbody>{toReview.map((r) => (
-              <tr key={r.id}><td>{day(r.created_at)}</td><td>{r.requester_name}{r.device_off && <div className="sub2">{DEVICE_OFF[r.device_off]}</div>}{r.urgent && <> <Badge tone="bad">{t('加急')}</Badge></>}{r.priority && <> <Badge tone="ok">{t('优先')}</Badge><div className="sub2">{t('出资研究单元成员')}</div></>}</td><td>{r.project_code} {r.project_name}<div className="sub2">{r.line_purpose}{t('，计划')} {r.plan_qty == null ? t('未编') : qty(r.plan_qty, r.unit)}{num(r.plan_add) > 0 && r.status !== 'approved' && r.status !== 'fulfilled' && <>{t('；')}<b>{t('批准时追加')} {qty(r.plan_add ?? null, r.unit)}</b></>}</div></td>
-                <td>{r.resource_name ?? t('{0}（未指定）', { 0: KIND[r.kind] })}</td><td className="r">{qty(r.amount, r.unit)}</td><td>{r.period ? r.period.slice(0, 7) : '—'}</td>
-                <td className="wrap">{r.purpose}{r.usage_note && <div className="sub2">{r.usage_note}</div>}</td>
-                <td><div className="acts"><button className="sm" onClick={() => setAct(decide(r, 'review'))}>{t('同意')}</button>
-                  <button className="sm ghost danger" onClick={() => setAct(decide(r, 'reject'))}>{t('驳回')}</button></div></td></tr>
-            ))}</tbody>
-          </table></div>
-        </section>
-      )}
-
-      <section className="card wide">
-        <h3>{t('研究单元预算资源计划')} <span className="h3sub">{t('由研究单元负责人批示')}</span></h3>
-        <p className="hint">{t('接口额度、设备均编入各研究单元年度预算：研究单元负责人申报时在预算行上注明所需资源及全年数量，预算下达后研究单元成员按计划申请，由研究单元负责人批示。此处仅显示数量，不显示金额。')}</p>
-        {own.length === 0 ? <Empty>{t('本年度已下达预算中暂无资源计划。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('研究单元')}</th><th>{t('预算行')}</th><th>{t('资源')}</th><th className="r">{t('全年计划')}</th><th className="r">{t('已分发')}</th><th className="r">{t('在途')}</th><th className="r">{t('可申请')}</th></tr></thead>
-            <tbody>{own.map((p) => (
-              <tr key={p.id}><td>{p.project_code}<div className="sub2">{p.project_name}</div></td><td className="wrap">{p.purpose}<div className="sub2">{p.category_name}</div></td>
-                <td>{p.resource_name}<div className="sub2">{KIND[p.kind]}</div></td><td className="r">{qty(p.plan_qty, p.unit)}</td><td className="r">{qty(p.granted, p.unit)}</td>
-                <td className="r">{num(p.asked) > 0 ? qty(p.asked, p.unit) : '—'}</td><td className={`r ${rest(p) <= 0 ? 'neg' : ''}`}>{rest(p) > 0 ? qty(rest(p), p.unit) : t('已用完')}</td></tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
-
-      <section className="card wide">
-        <h3>{t('公共设备')} <span className="h3sub">{t('线下的人才能领，领的是使用权')}</span></h3>
-        <p className="hint">{t('由中心公共开支统一配置，设备归中心，用完或不再线下时归还。申领后直接提交财务岗。')}{!eligible && <b> {cannot}</b>}</p>
-        {pub.length === 0 ? <Empty>{t('本年度中心公共开支中暂无设备计划。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('预算行')}</th><th>{t('设备')}</th><th className="r">{t('全年计划')}</th><th className="r">{t('已分发')}</th><th className="r">{t('在途')}</th><th className="r">{t('可申领')}</th></tr></thead>
-            <tbody>{pub.map((p) => (
-              <tr key={p.id}><td className="wrap">{p.purpose}<div className="sub2">{p.category_name}</div></td><td>{p.resource_name}</td>
-                <td className="r">{qty(p.plan_qty, p.unit)}</td><td className="r">{qty(p.granted, p.unit)}</td>
-                <td className="r">{num(p.asked) > 0 ? qty(p.asked, p.unit) : '—'}</td><td className={`r ${rest(p) <= 0 ? 'neg' : ''}`}>{rest(p) > 0 ? qty(rest(p), p.unit) : t('已用完')}</td></tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
-
-      <section className="card wide">
-        <h3>{t('本人名下资源')}</h3>
-        <p className="hint">{t('接口密钥加密保存于中台：财务岗分发后，可在此自行取用，每次取用均有记录；额度到期或收回后密钥随之撤销。用量由财务岗按服务商账单回写。')}</p>
-        {mine.length === 0 ? <Empty>{t('名下暂无资源。如需接口额度或设备，请按上方资源计划提交申请。')}</Empty> : (
-          <div className="scroll"><table>
-            <thead><tr><th>{t('资源')}</th><th>{t('类型')}</th><th className="r">{t('额度 / 数量')}</th><th className="r">{t('已用')}</th><th>{t('编号 · 存放')}</th><th>{t('起始')}</th><th>{t('到期')}</th><th>{t('密钥')}</th></tr></thead>
-            <tbody>{mine.map((a) => { const over = a.quota != null && a.used != null && num(a.used) >= num(a.quota) * 0.9; return (
-              <tr key={a.id}><td>{a.resource_name}{spec(a) && <div className="sub2">{spec(a)}</div>}{a.note && <div className="sub2">{a.note}</div>}</td><td>{KIND[a.kind]}</td>
-                <td className="r">{qty(a.quota, a.unit)}</td>
-                <td className={`r ${over ? 'neg' : ''}`}>{a.kind === 'asset' ? '—' : a.used == null ? t('未回写') : qty(a.used, a.unit)}{a.used_on && <div className="sub2">{t('截至')} {day(a.used_on)}</div>}</td>
-                <td>{a.kind === 'asset' ? <>{a.asset_no ?? '—'}{a.location && <div className="sub2">{a.location}</div>}</> : <span className="code">{a.ref ?? '—'}</span>}</td>
-                <td>{day(a.from_date)}</td><td>{a.to_date ? <>{day(a.to_date)}{soon(a.to_date) && <> <Badge tone="warn">{t('即将到期')}</Badge></>}</> : t('长期')}</td>
-                <td>{a.has_secret ? <div className="acts"><span className="code">{a.secret_hint ?? t('已保存')}</span><button className="sm ghost" onClick={() => setKey(a)}>{t('查看')}</button></div>
-                  : a.kind === 'api' ? <span className="sub2">{t('尚未发放')}</span> : '—'}</td></tr>); })}</tbody>
-          </table></div>
-        )}
-      </section>
-
-      <section className="card wide">
-        <h3>{t('本人申请')}</h3>
-        {myReqs.length === 0 ? <Empty>{t('暂无资源申请。')}</Empty> : (
-          <div className="scroll"><table className="tight">
-            <thead><tr><th>{t('提交日期')}</th><th>{t('类型')}</th><th>{t('资源')}</th><th>{t('研究单元 · 预算行')}</th><th className="r">{t('申请')}</th><th className="r">{t('批准')}</th><th>{t('使用月份')}</th><th>{t('用途')}</th><th>{t('状态')}</th><th /></tr></thead>
-            <tbody>{myReqs.map((r) => (
-              <tr key={r.id}><td>{day(r.created_at)}</td><td>{KIND[r.kind]}{r.urgent && <> <Badge tone="bad">{t('加急')}</Badge></>}</td><td>{r.resource_name ?? t('未指定')}</td>
-                <td className="wrap">{r.project_code} {r.project_name}<div className="sub2">{r.line_purpose}</div></td><td className="r">{qty(r.amount, r.unit)}</td>
-                <td className="r">{r.approved_amount != null ? qty(r.approved_amount, r.unit) : '—'}</td><td>{r.period ? r.period.slice(0, 7) : '—'}</td>
-                <td className="wrap">{r.purpose}{r.decide_note && <div className="sub2">{r.decided_by_name ?? r.reviewed_by_name}{t('：')}{r.decide_note}</div>}</td>
-                <td><Badge tone={RES_REQ[r.status][1]}>{RES_REQ[r.status][0]}</Badge></td>
-                <td><div className="acts">{['pending', 'reviewed', 'approved'].includes(r.status) && <button className="sm ghost danger" onClick={() => setAct(decide(r, 'withdraw'))}>{t('撤回')}</button>}</div></td></tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
-      {key && <SecretDialog kind="allocation" id={key.id} title={t('密钥：{resource_name}', { resource_name: key.resource_name })} onClose={() => { setKey(null); reload(); }} />}
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} danger={act.danger} submitLabel={act.label}
-        onSubmit={async (v) => { await act.run(v); reload(); }} onClose={() => setAct(null)} />}
-    </>
-  );
-}
 
 // ---------- 需求池与分发：财务岗、中心负责人 ----------
 export function PoolPage({ me }: { me: Me }) {
@@ -625,30 +508,4 @@ export function poolActs(active: Resource[]) {
   });
 
   return { approve, reject, fulfil };
-}
-
-// 研究单元页「资源」一段的申领：只列本研究单元所在课题的预算行，申请直接记在本研究单元名下
-export function UnitAsk({ me, unit, onDone }: { me: Me; unit: Project; onDone: () => void }) {
-  const { data } = useViews<{ plans: ResourcePlan[]; projects: Project[]; tags: ProjectTag[]; lines: LinePick[]; picks: ResourcePick[] }>(
-    { plans: ['resource_plan'], projects: ['project'], tags: ['project_tag'], lines: ['line_pick'], picks: ['resource_pick'] });
-  const [act, setAct] = useState<Act | null>(null);
-  if (!data) return null;
-  const mineOnly = <T extends { project_id: string }>(xs: T[]) => xs.filter((x) => x.project_id === unit.parent_id);
-  const R = resourceReqActs(me, { ...data, plans: mineOnly(data.plans), lines: mineOnly(data.lines) });
-  const ask = (kind: 'api' | 'asset') => {
-    const a = R.reqAct(kind);
-    setAct({ ...a, hint: t('计入所选预算行。本研究单元负责人同意后，由财务岗批准并分发；不要填写任何密钥。'), fields: a.fields.filter((f) => f.name !== 'unit_id'), run: (v) => a.run({ ...v, unit_id: unit.id }) });
-  };
-  const no = (['api', 'asset'] as const).filter((k) => !R.lineOpts(k).length);
-  return (
-    <section className="card">
-      <h3>{t('申领')}</h3>
-      <div className="actions" style={{ justifyContent: 'flex-start' }}>
-        <button className="sm" disabled={no.includes('asset')} onClick={() => ask('asset')}>{t('申领资产')}</button>
-        <button className="sm ghost" disabled={no.includes('api')} onClick={() => ask('api')}>{t('申请接口额度')}</button>
-      </div>
-      {no.map((k) => <p key={k} className="hint">{R.none(k)}</p>)}
-      {act && <ActionDialog title={act.title} hint={act.hint} fields={act.fields} submitLabel={act.label} onSubmit={async (v) => { await act.run(v); onDone(); }} onClose={() => setAct(null)} />}
-    </section>
-  );
 }

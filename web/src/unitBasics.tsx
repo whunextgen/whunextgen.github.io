@@ -3,7 +3,6 @@ import { rpc, type Project, type UnitStatus } from './api';
 import { ActionDialog, Badge, day, type Field } from './ui';
 import { t } from './i18n';
 import { ALDINE_BASE, aldineProjectPath } from './aldine-core';
-import { topicHref } from './nav';
 import { NasPath } from './nasPath';
 import { AldineManual } from './aldineManual';
 
@@ -16,8 +15,6 @@ const TONE: Record<UnitStatus, string> = { applying: 'warn', active: 'ok', ended
 export type UnitTab = 'now' | 'history' | 'outcome' | 'roster' | 'resource' | 'badges' | 'basics';
 // item：这一项里的下一层（一篇稿件、一轮投稿……），见 native/unit
 export const unitHref = (id: string, tab?: UnitTab, item?: string) => `#/unit/${id}${tab && tab !== 'now' ? `/${tab}${item ? `/${item}` : ''}` : ''}`;
-// 指向课题或研究单元的链接：研究单元进主页，课题进课题页
-export const projectHref = (p: { id: string; layer?: string | null }) => p.layer === 'paper' ? unitHref(p.id) : topicHref(p.id);
 export const UnitStatusBadge = ({ s }: { s: UnitStatus | null | undefined }) => s ? <Badge tone={TONE[s]}>{UNIT_STATUS[s]}</Badge> : null;
 
 type Act = { title: string; hint?: ReactNode; label: string; danger?: boolean; fields: Field[]; run: (v: Record<string, string>) => Promise<unknown> };
