@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import { LayoutGrid as ThumbsIcon, Minus as MinusIcon, MoveHorizontal as WidthIcon, RectangleVertical as PageIcon, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Button, Input } from './native/kit';
 import type { ButtonProps } from '@/components/ui/button';
 import { AddIcon, BackIcon, CloseIcon, DownloadIcon, FullIcon, NextIcon, OpenIcon, SortDownIcon, SortUpIcon } from './native/icons';
@@ -162,7 +163,7 @@ export function bindPinch(el: HTMLElement, box: HTMLElement, o: { get: () => num
 }
 
 // ---------- 看稿 ----------
-export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 1 }: { doc: PdfDoc; title?: string; aldineProject?: string | null; downloadUrl?: string | null; startPage?: number }) {
+export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 1, plain }: { doc: PdfDoc; title?: string; aldineProject?: string | null; downloadUrl?: string | null; startPage?: number; plain?: boolean }) {
   const box = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement | null>(null), inner = useRef<HTMLDivElement>(null), showRef = useRef<HTMLDivElement>(null), searchBox = useRef<HTMLInputElement>(null);
   const pageEls = useRef<(HTMLDivElement | null)[]>([]);
   const [sizes, setSizes] = useState<Size[] | null>(null);
@@ -170,7 +171,7 @@ export function PdfViewer({ doc, title, aldineProject, downloadUrl, startPage = 
   const [fit, setFit] = useState<'width' | 'page' | null>('width');
   const [page, setPage] = useState(startPage);
   const [jump, setJump] = useState('');
-  const [thumbs, setThumbs] = useState(() => window.innerWidth >= 900);
+  const [thumbs, setThumbs] = useState(() => !plain && window.innerWidth >= 900);
   const [show, setShow] = useState(false);
   const [q, setQ] = useState(''), [hits, setHits] = useState<Hit[] | null>(null), [hitAt, setHitAt] = useState(0), [searching, setSearching] = useState(false);
   const texts = useRef<Map<number, PageText>>(new Map());
@@ -372,6 +373,20 @@ function Tool({ icon: I, label, wide, className, ...p }: { icon: LucideIcon; lab
 }
 const WAIT = 'p-6 text-sub text-muted-foreground';
 
+// 直接放在页面里的一份（研究单元页）：电脑上是看稿组件；手机上只放第一页，点开全屏看，不挡着页面上下滑。doc 还没有的先占住位置
+export function InlinePdf({ doc, title, downloadUrl }: { doc: PdfDoc | null; title?: string; downloadUrl?: string | null }) {
+  const phone = useIsMobile(), [open, setOpen] = useState(false), [ratio, setRatio] = useState(210 / 297);
+  useEffect(() => { let off = false; if (phone) doc?.getPage(1).then((p) => { const v = p.getViewport({ scale: 1 }); if (!off) setRatio(v.width / v.height); }).catch(() => null); return () => { off = true; }; }, [doc, phone]);
+  const box = 'overflow-hidden rounded-xl bg-card ring-1 ring-sep';
+  if (!phone) return <div className={cn('h-[min(82vh,1100px)]', box)}>{doc ? <PdfViewer doc={doc} title={title} downloadUrl={downloadUrl} plain /> : <p className={WAIT}>{t('正在打开稿件…')}</p>}</div>;
+  if (!doc) return <div className={box} style={{ aspectRatio: ratio }}><p className={WAIT}>{t('正在打开稿件…')}</p></div>;
+  return <>
+    <Button kind="bare" className={cn('block h-auto w-full', box, 'bg-white')} style={{ aspectRatio: ratio }} onClick={() => setOpen(true)} aria-label={t('全屏看稿')}><FitPage doc={doc} page={1} /></Button>
+    <p className="mt-2 px-1 text-small text-muted-foreground">{t('共 {n} 页，点第一页全屏看。', { n: doc.numPages })}</p>
+    {open && <ViewerDialog onClose={() => setOpen(false)}><PdfViewer doc={doc} title={title} downloadUrl={downloadUrl} plain /></ViewerDialog>}
+  </>;
+}
+
 // ---------- 阶段稿：从 Aldine 交的看 PDF，贴链接的照旧打开链接 ----------
 const docs = new Map<string, Promise<{ doc: PdfDoc; url: string } | null>>();
 // id 可以是阶段稿，也可以是一份报告（取报告当时的稿子，0787）；ver 是交稿时间，改过稿的重新取
@@ -387,14 +402,15 @@ function loadSnapshotPdf(id: string, ver = ''): Promise<{ doc: PdfDoc; url: stri
 // 是否用看稿组件看：从 Aldine 交的（记了 Aldine 项目，或链接是 Aldine 项目的地址）
 export const viewsInZhengze = (s: { link?: string | null; aldine_project?: string | null }) => !!(s.aldine_project || aldineProjectOfLink(s.link));
 
-export function SnapshotViewer({ id, ver, title, aldineProject, link, startPage, inline }: { id: string; ver?: string; title?: string; aldineProject?: string | null; link?: string | null; startPage?: number; inline?: boolean }) {
+export function SnapshotViewer({ id, ver, title, aldineProject, link, startPage, inline, framed }: { id: string; ver?: string; title?: string; aldineProject?: string | null; link?: string | null; startPage?: number; inline?: boolean; framed?: boolean }) {
   const [st, setSt] = useState<{ doc: PdfDoc; url: string } | null | 'loading' | { error: string }>('loading');
   useEffect(() => { let off = false; setSt('loading'); loadSnapshotPdf(id, ver).then((x) => !off && setSt(x), (e) => !off && setSt({ error: (e as Error).message })); return () => { off = true; }; }, [id, ver]);
   const proj = aldineProject ?? aldineProjectOfLink(link);
-  if (st === 'loading') return <p className={inline ? 'text-sub text-muted-foreground' : WAIT}>{t('正在打开稿件…')}</p>;
-  if (st === null || 'error' in st) return <div className={inline ? 'text-sub text-muted-foreground' : WAIT}>
+  if (st === 'loading') return framed ? <InlinePdf doc={null} /> : <p className={inline ? 'text-sub text-muted-foreground' : WAIT}>{t('正在打开稿件…')}</p>;
+  if (st === null || 'error' in st) return <div className={inline || framed ? 'text-sub text-muted-foreground' : WAIT}>
     <p>{st === null ? t('这份阶段稿没有存下 PDF。') : t('打不开这份阶段稿的 PDF：{0}', { 0: st.error })}</p>
     {link && <Button size="sm" className="mt-3" href={link}><OpenIcon aria-hidden />{t('打开稿件')}</Button>}</div>;
+  if (framed) return <InlinePdf doc={st.doc} title={title} downloadUrl={st.url} />;
   return <PdfViewer doc={st.doc} title={title} aldineProject={proj} downloadUrl={st.url} startPage={startPage} />;
 }
 

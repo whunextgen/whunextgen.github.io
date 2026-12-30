@@ -10,6 +10,7 @@ import { AldineBearer, AldineNotConnected, CONNECT_CALLBACK, CONNECT_COOKIE, CON
 import { ALDINE_HINT, ALDINE_OFF, ALDINE_READ_TOOLS, ALDINE_TOOLS, ALDINE_TOOL_NAMES, ALDINE_TOTAL_MS, callAldineTool, errorCode, notConnected, resultFailed, type ToolResult } from './aldine-tools.ts';
 import { aldineWatch } from './aldine-watch.ts';
 import { OFFICE_FN, officeAround, officeRead, officeWatch, officeWrite, type OfficeDeps } from './office.ts';
+import { unitDrafts, type DraftDeps } from './unit-draft.ts';
 import { withAldineAliases, AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
   type AldineCommit, type AldineCompile, type CompileOutcome } from '../../web/src/aldine-core.ts';
 
@@ -1777,7 +1778,7 @@ export function gate(n: number) {
 }
 // 看文件的缓存放在进程内存里。线上是 NAS 上的一个 Node 进程，全中心的人都经过它，同一份只从飞书取一次。
 // 单个留到 50MB（和上传上限一样，原来 25MB 以上的不留，晚到的人每位都重新取一遍），合计 150MB，放得下三份最大的，平常一场会的稿子（每份几 MB）全放得下；超了丢最久没看的。
-// 正在取的同时最多两份，再多排队。所以这里最多占 150 + 2 × 50 = 250MB，另加已经丢出缓存、还在往慢的连接上发的。
+// 正在取的同时最多两份，再多排队。所以这里最多占 150 + 2 × 50 = 250MB；研究单元页从 Aldine 取稿也放在这里，另外同时最多取两份。另加已经丢出缓存、还在往慢的连接上发的。
 // 退回 Cloudflare 时一个 isolate 只有 128MB，仍用原来的 48MB、25MB；那里另有 Cache API，先查它
 const MB = 1024 * 1024, ON_CF = !!(globalThis as { caches?: { default?: Cache } }).caches?.default;
 const FILE_ITEM_MAX = MATERIAL_MAX;
@@ -1823,11 +1824,35 @@ export async function serveDriveFile(env: Env, ctx: Ctx, origin: string, token: 
       if (ctx) ctx.waitUntil(put); else await put;
     }
   }
-  const r = parseRange(range, buf.byteLength);
-  if (r === 'bad') return new Response(null, { status: 416, headers: { ...base, 'content-range': `bytes */${buf.byteLength}` } });
-  if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1), 'x-zhengze-cache': state } });
-  return new Response(streamBytes(buf), { headers: { ...base, 'content-length': String(buf.byteLength), 'x-zhengze-cache': state } });
+  return sendBytes(buf, range, { ...base, 'x-zhengze-cache': state });
 }
+// 整份或一段
+function sendBytes(buf: ArrayBuffer, range: string | null, headers: Record<string, string>): Response {
+  const r = parseRange(range, buf.byteLength);
+  if (r === 'bad') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${buf.byteLength}` } });
+  if (r) return new Response(streamBytes(buf, r.start, r.end + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'content-length': String(r.end - r.start + 1) } });
+  return new Response(streamBytes(buf), { headers: { ...headers, 'content-length': String(buf.byteLength) } });
+}
+// 研究单元页的稿子（unit-draft.ts）：GET /api/unit-draft/<研究单元> 说明有没有稿、哪天排的；…/pdf 是 PDF 本身（v 只给浏览器认版本，不按它取）。
+// 只认登录会话，访问令牌不开（不进 isFileRoute）
+const UNIT_DRAFT_RE = /^\/api\/unit-draft\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/pdf)?$/;
+type UnitDrafts = ReturnType<typeof unitDrafts>;
+export async function unitDraftRoute(req: Request, url: URL, drafts: UnitDrafts, uid: string | null, cors: Record<string, string>): Promise<Response | null> {
+  const m = url.pathname.match(UNIT_DRAFT_RE);
+  if (!m || req.method !== 'GET') return null;
+  if (!uid) return json({ error: '请先登录' }, 401, cors);
+  const noStore = { ...cors, 'cache-control': 'no-store' };
+  const r = await drafts(uid, m[1], !!m[2]);
+  if (!r) return json({ error: '研究单元不存在或无权查看' }, 404, noStore);
+  const { v, ...info } = r.info;
+  if (!m[2]) return json({ result: { ...info, url: v ? `/api/unit-draft/${m[1]}/pdf?v=${v}` : null } }, 200, noStore);
+  if (!r.pdf) return json({ error: '现在取不到这份稿子，请重试' }, 502, noStore);
+  return sendBytes(r.pdf, req.headers.get('range'), { ...cors, 'content-type': 'application/pdf', 'x-content-type-options': 'nosniff', 'accept-ranges': 'bytes', 'cache-control': url.searchParams.get('v') === v ? 'private, max-age=300' : 'no-store' });
+}
+const draftGate = gate(2);
+export const draftDeps = (run: Run, svc: Fetcher, secret: string): DraftDeps => ({ run, memory: fileMemory, gate: draftGate, max: FILE_ITEM_MAX,
+  login: (uid, fn) => withAldine(svc, SITE, aldineCallback(), oidcMint(secret, run, uid), fn) });
+let draftsOf: UnitDrafts | null = null;   // 这一个进程共用：同时打开的人等同一次读取
 // 云空间的几件事（存、挪到「已替换」、关闭链接分享），用正则的应用身份；拿 tenant token 一次请求只拿一回。
 // later：不必等的收尾（关闭链接分享、挪旧文件），有 ctx 的交给 waitUntil，没有的等它做完
 export type DriveOps = {
@@ -5162,6 +5187,10 @@ export default {
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         if (!/^[0-9a-f-]{36}$/.test(String(body.id ?? ''))) return json({ error: '参数有误' }, 400, cors);
         return json({ result: await grantTestDelete(env, uid, String(body.id)) }, 200, cors);
+      }
+      if (url.pathname.startsWith('/api/unit-draft/')) {
+        if (!env.ALDINE || !env.SESSION_SECRET) return json({ result: { state: 'down', typeset_at: null, commit_at: null, url: null } }, 200, cors);
+        const r = await unitDraftRoute(req, url, draftsOf ??= unitDrafts(draftDeps(pgRun(env), env.ALDINE, env.SESSION_SECRET)), uid, cors); if (r) return r;
       }
       { const r = await fileRoutes(req, url, fileDeps(env, ctx, url.origin), uid, cors, req.headers.get('origin') === appOrigin); if (r) return r; }
       // 云空间自检（0267）：中心负责人上线后跑一次，不碰任何投稿

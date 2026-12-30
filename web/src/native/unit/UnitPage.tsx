@@ -112,7 +112,7 @@ export function NativeUnitPage({ me, id, tab, item }: { me: Me; id: string; tab:
   // 报告过的也能改（0787）；只有正在开的会上用着的不能换，与数据库同一条件
   const canEditCur = !!cur?.can_edit && !cur.in_meeting;
   const reps = [...data.reps].sort((a, b) => b.period_start.localeCompare(a.period_start));
-  const draft: DraftData = { r, me, live, onRoster, snaps, cur, canEditCur, pitches: data.pitches, prog, onSnap: (s) => setSnapFor({ s }), reload };
+  const draft: DraftData = { r, me, live, onRoster, snaps, cur, canEditCur, pitches: data.pitches, prog, ready: new Set(data.spdf.filter((x) => x.ready).map((x) => x.snapshot_id)), onSnap: (s) => setSnapFor({ s }), reload };
   const roster = (): [string, string][] => {
     const m = members.filter((x) => x.user_id).map((x): [string, string] => [x.user_id!, x.user_name]);
     return r.owner_id && !m.some(([uid]) => uid === r.owner_id) ? [[r.owner_id, r.owner_name ?? t('负责人')], ...m] : m;
