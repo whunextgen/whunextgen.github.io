@@ -74,7 +74,7 @@ assert.ok(who.人事岗.me.perms.includes('read.people') && !who.人事岗.me.pe
 for (const [k, w] of Object.entries(who)) {
   const g = navGroups(w.me, w.inTopic, w.hr);
   assert.deepEqual(g.map((x) => x.label), ['我的', '研究', '财务', '中心', '人员', '系统'], `${k}：六组的顺序和名字`); n++;
-  assert.deepEqual(g.map((x) => x.home), ['/', '/s-research', '/s-finance', '/s-center', w.me.perms.includes('read.people') ? '/people' : '/recruit', '/s-system'], `${k}：组标题进纵览页`); n++;
+  assert.deepEqual(g.map((x) => x.home), ['/', '/s-research', '/s-finance', '/s-center', w.me.perms.includes('read.people') ? '/s-people' : '/recruit', '/s-system'], `${k}：组标题进纵览页`); n++;
   for (const x of g) for (const [to, label] of [[x.home, x.label], ...x.pages]) { assert.ok(!/与|管理/.test(label), `${k}：边栏名字「${label}」（${to}）不出现「与」「管理」`); n++; }
   // 人员没有汇总页，组标题就进名单
   for (const x of g) { const all = [...x.pages, ...x.more].map(([to]) => to); assert.equal(new Set(all).size, all.length, `${k}：「${x.label}」一组没有重复的页`); n++; if (x.key !== 'hr') { assert.ok(!all.includes(x.home), `${k}：纵览页本身不在列表里`); n++; } }
@@ -82,14 +82,14 @@ for (const [k, w] of Object.entries(who)) {
 
 // ---------- 二、各角色边栏上的项 ----------
 const bar = (k) => Object.fromEntries(navGroups(who[k].me, who[k].inTopic, who[k].hr).map((g) => [g.label, g.pages.map(([, l]) => l)]));
-const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究目录', '迭代', '成果'], 中心: ['决定', '会议', '考核', '任务'] };
+const SAME = { 我的: ['成长主线', '账号', '使用指南'], 研究: ['研究', '迭代', '投稿'], 中心: ['决定', '会议', '考核', '任务'] };
 assert.deepEqual(bar('成员'), { ...SAME, 财务: [], 人员: [], 系统: ['智能体', '反馈'] }); n++;
-assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '库'], 人员: [], 系统: ['智能体', '反馈'] }); n++;
+assert.deepEqual(bar('课题负责人'), { ...SAME, 财务: ['单据', '资源'], 人员: [], 系统: ['智能体', '反馈'] }); n++;
 const staffFin = (k) => bar(k).财务;
 // 改版第三块（12-16）：支出、资源改叫单据、库；入账并进单据的一栏，不再单列
-assert.deepEqual(staffFin('财务岗').slice(0, 5), ['年度预算', '单据', '库', '项目', '工资'], '财务岗：年度预算排第一'); n++;
-assert.deepEqual(staffFin('中心负责人').slice(0, 5), ['年度预算', '单据', '库', '项目', '工资'], '中心负责人：年度预算排第一'); n++;
-assert.deepEqual(staffFin('中心负责人'), ['年度预算', '单据', '库', '项目', '工资', '代币']); n++;
+assert.deepEqual(staffFin('财务岗').slice(0, 5), ['年度预算', '单据', '资源', '项目', '工资'], '财务岗：年度预算排第一'); n++;
+assert.deepEqual(staffFin('中心负责人').slice(0, 5), ['年度预算', '单据', '资源', '项目', '工资'], '中心负责人：年度预算排第一'); n++;
+assert.deepEqual(staffFin('中心负责人'), ['年度预算', '单据', '资源', '项目', '工资', '代币']); n++;
 for (const k of ['成员', '课题负责人', '人事岗']) { assert.ok(!staffFin(k).includes('年度预算'), `${k}看不到年度预算`); n++; }
 for (const k of ['财务岗', '中心负责人']) { const g = navGroups(who[k].me, false, who[k].hr).find((x) => x.key === 'finance'); assert.deepEqual(g.pages.find(([, l]) => l === '年度预算'), ['/budget-year', '年度预算'], '年度预算进年度预算一页（第 2 步）'); n++; assert.deepEqual(g.pages.find(([, l]) => l === '工资'), ['/staff', '工资'], '工资先进人员经费页'); n++; }
 assert.ok(bar('中心负责人').系统.includes('设置') && !bar('成员').系统.includes('设置'), '设置只给原来看得到权限管理的人'); n++;
@@ -125,7 +125,7 @@ assert.ok(navGroups(who['财务岗'].me, false, who['财务岗'].hr).find((x) =>
 // ---------- 三、没有页丢入口 ----------
 // 第 4 步研究三项：双选并进研究目录（#/research/select）；双周表已取消（0783），旧地址跳 #/unit/mine/history；里程碑与成果改为成果（#/outcome）。
 // 详细核对在 test/research-three.test.mjs
-const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance', '/select': '/research', '/biweekly': '/research', '/milestones': '/outcome', '/council': '/decide' };   // 联席会议取消（0713）：历史决议在「决定」页
+const REDIRECT = { '/center': '/s-finance', '/s-spend': '/s-finance', '/select': '/research', '/biweekly': '/research', '/milestones': '/outcome/arr', '/council': '/decide' };   // 联席会议取消（0713）：历史决议在「决定」页
 // 第 2 步：财务岗、中心负责人的原年度预算几页并进年度预算一页（旧地址跳过去，见 test/budget-year.test.mjs）
 const BUDGET_YEAR = { '/plan': '/budget-year', '/budget': '/budget-year', '/caps': '/budget-year', '/review': '/budget-year', '/desk': '/budget-year' };
 // 第 3 步：成员的年度档次、预算编制、复盘并进课题页「预算」一栏（旧地址跳到自己课题的预算栏，见 test/topic-page.test.mjs）；课题页从研究目录进

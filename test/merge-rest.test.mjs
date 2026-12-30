@@ -99,7 +99,7 @@ const tabs = (k, item) => nav.itemTabs(item, ME[k], IN[k]).map(([, l]) => l);
 // ---------- 一、各项的栏 ----------
 // 改版第三块（12-16）：支出、资源改叫单据、库，栏名一项一个词；入账并进单据当第四栏（只给财务岗、中心负责人）；工资表排在人员经费前
 assert.deepEqual(Object.keys(nav.ITEMS), ['requests', 'resource', 'funds', 'staff', 'tasks', 'admin', 'feedback']); n++;
-assert.deepEqual(Object.values(nav.ITEMS), ['单据', '库', '项目', '工资', '任务', '设置', '反馈']); n++;
+assert.deepEqual(Object.values(nav.ITEMS), ['单据', '资源', '项目', '工资', '任务', '设置', '反馈']); n++;
 const ALL = {
   requests: ['申请', '备用金', '入账', '咨询'], resource: ['申领', '集群', 'API', '调配', '盘点'], funds: ['项目', '经费卡', '校准', '结清'],
   staff: ['工资表', '人员经费'], tasks: ['任务', '群通知记录', '轮转', '主线', '面谈'], admin: ['权限', '采购与报销要求', '历史数据', '投票结果', '规则参数', '招聘', '人员', '审计'], feedback: ['反馈', '轮转', '版本'],
@@ -117,11 +117,11 @@ for (const [args, href] of [[['requests'], '#/requests'], [['requests', 'petty']
 const bar = (k) => Object.fromEntries(groups(k).map((g) => [g.key, g.pages.map(([, l]) => l)]));
 const EXPECT = {
   成员:     { finance: [], center: ['决定', '会议', '考核', '任务'], system: ['智能体', '反馈'] },
-  课题负责人: { finance: ['单据', '库'], center: ['决定', '会议', '考核', '任务'], system: ['智能体', '反馈'] },
-  财务岗:   { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['设置', '智能体', '反馈'] },
-  中心负责人: { finance: ['年度预算', '单据', '库', '项目', '工资', '代币'], system: ['设置', '智能体', '反馈'] },
+  课题负责人: { finance: ['单据', '资源'], center: ['决定', '会议', '考核', '任务'], system: ['智能体', '反馈'] },
+  财务岗:   { finance: ['年度预算', '单据', '资源', '项目', '工资', '代币'], system: ['设置', '智能体', '反馈'] },
+  中心负责人: { finance: ['年度预算', '单据', '资源', '项目', '工资', '代币'], system: ['设置', '智能体', '反馈'] },
   助理:     { finance: ['年度预算'], system: ['智能体', '反馈'] },
-  资源管理员: { finance: ['库'], system: ['智能体', '反馈'] },
+  资源管理员: { finance: ['资源'], system: ['智能体', '反馈'] },
   人事岗:   { finance: ['工资'], system: ['设置', '智能体', '反馈'] },
 };
 for (const [k, want] of Object.entries(EXPECT)) for (const [g, labels] of Object.entries(want)) {
@@ -174,7 +174,7 @@ s = page('成员', 'requests');
 assert.ok(s.includes('<h2>单据</h2>') && tabsOf(s).length === 0 && s.includes('报销咨询'), '成员（不在课题里）进单据只有咨询一栏，不出栏名'); n++;
 s = page('资源管理员', 'resource');
 assert.deepEqual(tabsOf(s), [['集群', true], ['API', false], ['调配', false], ['盘点', false]], '资源管理员：没有申领，进第一个看得到的集群一栏'); n++;
-assert.ok(tabsOf(page('课题负责人', 'resource')).length === 0 && page('课题负责人', 'resource').includes('<h2>库</h2>'), '课题负责人：库只有申领一栏'); n++;
+assert.ok(tabsOf(page('课题负责人', 'resource')).length === 0 && page('课题负责人', 'resource').includes('<h2>资源</h2>'), '课题负责人：资源只有申领一栏'); n++;
 s = page('人事岗', 'staff', 'salary');
 assert.ok(tabsOf(s).length === 0 && s.includes('人员经费'), '人事岗打开工资栏的地址：没有工资权限，落到人员经费'); n++;
 s = page('成员', 'admin');
@@ -213,7 +213,7 @@ for (const r of [`/petty/${ID}`, `/tasks/${ID}`, '/requests', '/requests/new', '
 // #/salary：有工资权限的到工资一页的工资栏；其他人是本人的工资条（我的 › 工资）
 for (const k of Object.keys(ME)) { assert.equal(nav.wageRoute('/salary', ME[k]), has(k, 'salary.read') ? '/staff/salary' : null, `${k}：#/salary`); n++; }
 assert.equal(nav.wageRoute('/staff', ME.财务岗), null); n++;
-assert.ok(main.includes('const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) : null);') && /navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
+assert.ok(main.includes('const moved = movedRoute(route) ?? (me ? budgetRoute(route, me) ?? wageRoute(route, me) ?? financeRoute(route, me, inTopic) ?? sideRoute(route, me, inTopic) : null);') && /navTo\(`#\$\{moved\}`, true\)/.test(main), '旧地址用 location.replace 换，不留历史'); n++;
 // 每个旧地址跳过去后，各角色只要原来看得到那一页，就看得到对应的栏
 const OLD_TAB = { '/petty': ['requests', '备用金'], '/ask': ['requests', '咨询'], '/cluster': ['resource', '集群'], '/api': ['resource', 'API'], '/pool': ['resource', '调配'], '/stock': ['resource', '盘点'],
   '/cards': ['funds', '经费卡'], '/ledger': ['funds', '校准'], '/settle': ['funds', '结清'], '/procure': ['requests', '入账'], '/group-notice': ['tasks', '群通知记录'], '/rules': ['admin', '采购与报销要求'],
@@ -269,7 +269,7 @@ for (const k of Object.keys(ME)) {
   for (const to of new Set(before)) {
     // 资源汇总撤掉（改版第三块，12-16），跳到库页；不在课题里、也不管资源的人本来就没有库
     if (to === '/s-res' && !reach.has('/resource')) continue;
-    const target = movedRoute(to) ?? nav.wageRoute(to, ME[k]) ?? to;
+    const target = movedRoute(to) ?? nav.wageRoute(to, ME[k]) ?? nav.sideRoute(to, ME[k], IN[k]) ?? to;
     // 人员（12-23）：旧页跳到名单、招聘；看不到名单的人由名单页转到本人的一页（test/hr-merge.test.mjs 核对栏的可见性）
     const h = nav.peopleRoute(target);
     if (h) { assert.ok(reach.has(`/${h.page}`) || reach.has('/people/me'), `${k}：${to} 跳到 #${target}，没有入口`); n++; continue; }

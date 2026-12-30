@@ -100,36 +100,36 @@ assert.ok(ME.中心助理.perms.includes('budget.evaluate') && !ME.成员.perms.
 const hrNav = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
 for (const [k, me] of Object.entries(ME)) {
   const g = nav.navGroups(me, k === '课题负责人' || k === '单元负责人', hrNav).find((x) => x.key === 'research');
-  const seesThesis = me.perms.includes('people.manage');
+  const seesThesis = me.perms.includes('people.manage'), dir = nav.navSees(me, false).seesDir ? [['/research/all', '研究目录']] : [];
   const pages = seesThesis
-    ? [['/research', '研究目录'], ['/iterate', '迭代'], ['/outcome', '成果'], ['/thesis-overview', '毕业论文总览']]
-    : [['/research', '研究目录'], ['/iterate', '迭代'], ['/outcome', '成果']];
+    ? [['/research', '研究'], ...dir, ['/iterate', '迭代'], ['/outcome/arr', '投稿'], ['/thesis-overview', '毕业论文总览']]
+    : [['/research', '研究'], ...dir, ['/iterate', '迭代'], ['/outcome/arr', '投稿']];
   assert.deepEqual(g.pages, pages, `${k}：研究组边栏${seesThesis ? '四项（毕业论文总览只给中心负责人和有人员维护权限的人）' : '三项'}`); n++;
   for (const [to, l] of g.pages) { if (to !== '/thesis-overview') { assert.ok(l.length <= 4 && !/与|管理/.test(l), `${k}：「${l}」一个词`); n++; } }
   const all = [...g.pages, ...g.more].map(([to]) => to);
   for (const old of ['/biweekly', '/select', '/milestones']) { assert.ok(!all.includes(old), `${k}：研究组不再单列 ${old}`); n++; }
-  assert.deepEqual(g.more.map(([to]) => to), ['/apply', '/promotion', '/paper-post', '/parallel-report'], `${k}：研究纵览「本组的页」另列立项和成果页进的三页`); n++;
+  assert.deepEqual(g.more.map(([to]) => to), ['/research/apply', '/apply', '/promotion', '/paper-post', '/parallel-report'], `${k}：研究纵览「本组的页」另列立项和成果页进的三页`); n++;
   const every = nav.navGroups(me, false, hrNav).flatMap((x) => [...x.pages, ...x.more]).map(([, l]) => l);
   assert.ok(!every.includes('双周表') && !every.includes('双选'), `${k}：边栏和各纵览页都没有双周表、双选的单独入口`); n++;
 }
 
 // ---------- 二、研究目录两栏（双选已取消） ----------
-assert.deepEqual(nav.RESEARCH_TABS, ['dir', 'apply']); n++;
-assert.deepEqual(Object.values(RESEARCH_TAB_NAMES), ['目录', '研究单元申请']); n++;
-for (const [route, want] of [['/research', { tab: 'dir', arg: '' }], ['/research/mine', { tab: 'dir', arg: 'mine' }], [`/research/${U1}`, { tab: 'dir', arg: U1 }],
+assert.deepEqual(nav.RESEARCH_TABS, ['mine', 'dir', 'apply']); n++;
+assert.deepEqual(Object.values(RESEARCH_TAB_NAMES), ['研究', '目录', '研究单元申请']); n++;
+for (const [route, want] of [['/research', { tab: 'mine', arg: '' }], ['/research?apply=1', { tab: 'mine', arg: '' }], ['/research/all', { tab: 'dir', arg: '' }], ['/research/all/missing', { tab: 'dir', arg: 'missing' }],
   ['/research/apply', { tab: 'apply', arg: '' }], ['/research/apply/new', { tab: 'apply', arg: 'new' }], [`/research/apply/${UA}`, { tab: 'apply', arg: UA }], ['/topic/x', null]]) {
   assert.deepEqual(nav.researchRoute(route), want, `${route} 的栏和参数`); n++;
 }
-for (const [args, href] of [[[], '#/research'], [['dir', 'mine'], '#/research/mine'], [['apply', 'new'], '#/research/apply/new']]) { assert.equal(nav.researchHref(...args), href); n++; }
+for (const [args, href] of [[[], '#/research'], [['dir', 'missing'], '#/research/all/missing'], [['dir'], '#/research/all'], [['apply', 'new'], '#/research/apply/new']]) { assert.equal(nav.researchHref(...args), href); n++; }
 const main = readFileSync('web/src/main.tsx', 'utf8');
-assert.ok(main.includes("current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'dir', arg: '' })} />"), '研究目录按地址选栏'); n++;
+assert.ok(main.includes("current === '/research' ? <ResearchDir me={me} {...(researchRoute(route) ?? { tab: 'mine', arg: '' })} />"), '研究目录按地址选栏'); n++;
 const dir = async (who, tab, arg = '') => { FIX = await fixFor(ME[who].id); return html(h(ResearchDir, { me: ME[who], tab, arg })); };
 let s = await dir('成员', 'dir');
-assert.deepEqual(tabsOf(s), [['目录', true], ['研究单元申请', false]], '默认在目录一栏'); n++;
+assert.deepEqual(tabsOf(s), [['研究', false], ['目录', true], ['研究单元申请', false]], '默认在目录一栏'); n++;
 assert.ok(s.includes('<h2>研究目录</h2>') && s.includes('虚构单元一') && !/双周表|停滞/.test(s) && s.includes('href="#/research/apply/new"'), '目录一栏：按课题列研究单元，没有双周表和停滞；页首申请研究单元'); n++;
 assert.ok(!s.includes('新立课题'), '新立课题只给财务岗'); n++;
 assert.ok((await dir('财务岗', 'dir')).includes('新立课题'), '财务岗在目录一栏新立课题'); n++;
-assert.deepEqual(tabsOf(await dir('成员', 'apply')), [['目录', false], ['研究单元申请', true]]); n++;
+assert.deepEqual(tabsOf(await dir('成员', 'apply')), [['研究', false], ['目录', false], ['研究单元申请', true]]); n++;
 
 // ---------- 三、研究单元申请在新栏办 ----------
 // 研究单元申请：原来的 UnitApplyCard（id="unit-apply"），同意、撤回按权限出
@@ -173,8 +173,8 @@ FIX = await fixFor(X); const outsider = html(h(AccountPage, { me: ME.旁人 }));
 assert.ok(outsider.includes('集群账号') && outsider.includes('GPU 集群的登录用户名') && outsider.includes('登记本人的集群用户名'), '我的 › 账号有集群账号一栏，还没有研究单元也能登记'); n++;
 assert.ok(outsider.includes('申请集群账号'), '还没有集群账号的可以申请'); n++;
 const mine = async (who, tab = 'history') => { FIX = await fixFor(ME[who].id); html(h(UnitMine, { me: ME[who], tab })); return replaced[0]; };
-assert.equal(await mine('单元负责人'), '#/research/mine', '负责两个研究单元：到研究目录「我参与的」'); n++;
-assert.equal(await mine('两单元成员'), '#/research/mine'); n++;
+assert.equal(await mine('单元负责人'), '#/research', '负责两个研究单元：到研究目录「我参与的」'); n++;
+assert.equal(await mine('两单元成员'), '#/research'); n++;
 await q('update project_member set left_on = $2 where project_id = $1 and user_id = $3', [U2, '2026-12-01', P2]);
 assert.equal(await mine('两单元成员'), `#/unit/${U1}/history`, '只在一个研究单元里：直接到它主页'); n++;
 assert.equal(await mine('两单元成员', 'roster'), `#/unit/${U1}/roster`, '其他标签照带'); n++;
@@ -216,26 +216,23 @@ for (const r of [/研究单元申请待同意\/, '研究单元申请待同意', 
 assert.ok(worker.includes('`${origin}/#/research/apply/${body.act.unit}`') && !/双周表/.test(rules) && !/biweeklyTask/.test(worker), '卡片直达申请那一笔；没有双周表的卡片和飞书任务'); n++;
 
 // ---------- 七、成果页 ----------
-// 12-23 第二次审：稿件一张可排序的表，里程碑是第二栏；成果、评审在点进去的那篇稿件里（OutcomePane，和研究单元页共用）
-const outcome = readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8');
-for (const l of ['稿件', '里程碑', '登记投稿']) { assert.ok(outcome.includes(`t('${l}')`), `成果页有「${l}」`); n++; }
+// 12-30：成果并进研究单元页「投稿和成果」（OutcomePane）
 const inOne = readFileSync('web/src/native/unit/OutcomePane.tsx', 'utf8');
-for (const l of ['评审', '各轮投稿', '成果等级']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
-assert.ok(inOne.includes('<ArrUnit ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('投稿申请')"), '研究单元页有「投稿申请」'); n++;
-assert.ok(/rpc\('submission_save', \{ id: null/.test(outcome), '登记投稿走原来的办理'); n++;
-assert.ok(!outcome.includes('从这里办'), '不再有「从这里办」'); n++;
+for (const l of ['稿件', '登记投稿', '经过', '录用以后', '评审', '各轮投稿', '成果等级']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
+assert.ok(inOne.includes('<RoundNow ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('投稿申请')"), '研究单元页有「投稿申请」'); n++;
+assert.ok(!readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8').includes("t('里程碑')"), '投稿页只剩投稿池，稿件和里程碑在研究单元页'); n++;
 assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;
 assert.equal(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'test/promotion.test.mjs'], { encoding: 'utf8' }).trim(), '', '组内宣传的代码不动'); n++;
 for (const f of ['web/src/pages/PaperPost.tsx', 'web/src/pages/ParallelReport.tsx', 'web/src/milestones.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('href="#/outcome"'), `${f} 链到成果`); n++; }
 
 // ---------- 八、没有页丢入口；英文 ----------
 // 改版前研究组的每一页，改版后在边栏、纵览页「本组的页」、研究目录的栏、成果页的入口或研究单元主页里找得到
-const enter = { '/select': '研究目录（双选已取消）', '/biweekly': '研究单元主页「稿子」', '/milestones': '成果', '/apply': '立项（研究纵览「本组的页」）', '/promotion': '成果页、本组的页', '/paper-post': '成果页、本组的页', '/parallel-report': '成果页、本组的页' };
+const enter = { '/select': '研究目录（双选已取消）', '/biweekly': '研究单元主页「稿子」', '/milestones': '研究单元页「投稿和成果」、后台目录', '/apply': '立项（研究纵览「本组的页」）', '/promotion': '成果页、本组的页', '/paper-post': '成果页、本组的页', '/parallel-report': '成果页、本组的页' };
 for (const [k, me] of Object.entries(ME)) {
   const g = nav.navGroups(me, false, hrNav).find((x) => x.key === 'research');
   const reach = new Set([g.home, ...g.pages.map(([to]) => to), ...g.more.map(([to]) => to)]);
   for (const old of ['/research', '/iterate', '/biweekly', '/select', '/milestones', '/apply', '/promotion', '/paper-post', '/parallel-report']) {
-    const to = movedRoute(old) ?? old;
+    const via = movedRoute(old) ?? old, to = (nav.sideRoute(via, me, false) ?? via).split('?')[0];
     const ok = reach.has(to) || (to.startsWith('/research/') && reach.has('/research')) || (to === '/unit/mine/history' && reach.has('/research'));
     assert.ok(ok, `${k}：${old} 丢了入口（应在${enter[old] ?? '研究组'}）`); n++;
   }

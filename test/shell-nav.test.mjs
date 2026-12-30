@@ -1,5 +1,5 @@
 // 改版外壳的侧栏（web/src/nav.ts sideNav、sideOwner、searchPages、menuPages）。只用虚构的权限组合，不连数据库。核对：
-// 一、一级只有六项：首页、研究、成果、会议、人员、财务，顺序固定；财务的二级按权限是总览、预算、单据、项目、库、工资、设置里的几项（改版第三块，12-16）；
+// 一、两边各一份侧栏（12-30）：科研人人一样，后台按权限给；顺序固定。各角色看到哪几项详见 test/two-sides.test.mjs；
 // 二、名字一项一个词：不出现「与」「管理」，二级项不超过四个字；最多两级；
 // 三、没有页丢入口：navGroups（六组、纵览页）和 navSide 里本人看得到的每一页，都在侧栏、头像菜单或搜索里，路由许可照旧；
 // 四、侧栏上的每一项打开时高亮在自己身上（sideOwner）；挂在别的项下的页高亮在那一项上。
@@ -16,7 +16,7 @@ const load = (file, mods) => {
   return module.exports;
 };
 const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
-const { navGroups, navSide, sideNav, sideOwner, searchPages, menuPages } = load('web/src/nav.ts', { './i18n': { t } });
+const { navGroups, navSide, sideNav, backNav, sideOwner, searchPages, menuPages } = load('web/src/nav.ts', { './i18n': { t } });
 
 const HR0 = { manage: false, recruit: false, calendar: false, onboarding: false, personnel: false, exits: false };
 const HR1 = { manage: true, recruit: true, calendar: true, onboarding: true, personnel: true, exits: true };
@@ -32,18 +32,17 @@ const WHO = [
   ['人事岗', { perms: ['read.people', 'recruit.manage'], scoped: [] }, false, HR1],
   ['资源岗', { perms: ['read.resource'], scoped: [] }, false, HR0],
   ['财务岗', { perms: ['read.finance', 'budget.setup', 'ledger.post', 'card.manage', 'salary.read', 'request.process'], scoped: [], finmeet: true }, false, HR0],
-  ['中心负责人', { perms: ALL, scoped: [], finmeet: true, can_notice: true }, true, HR1],
+  ['中心负责人', { role: 'director', perms: ALL, scoped: [], finmeet: true, can_notice: true }, true, HR1],
 ];
-const TOP = ['首页', '智能体', '研究', '成果', '会议', '人员', '财务'];   // 没有人事权限的人不列「人员」，「会议」人人都有（课程 12-23 取消）
-const FIN = ['单据', '预算', '项目', '工资', '设置'];
+const FRONT = ['首页', '智能体', '研究', '会议', '单据'], BACK = ['总览', '决定', '研究', '人事', '财务', '设置'], FIN = ['单据', '预算', '项目', '工资'];
+const inOrder = (xs, all) => assert.deepEqual(xs, all.filter((x) => xs.includes(x)));
 
 for (const [k, me, inTopic, hr] of WHO) {
-  const items = sideNav(me, inTopic, hr);
-  // 一、六项
-  assert.deepEqual(items.map((i) => i.label), TOP.filter((x) => x !== '人员' || items.some((i) => i.label === x)), `${k}：一级的项和顺序`); n++;
-  const fin = items.find((i) => i.key === 'finance').children.map((c) => c.label);
-  assert.deepEqual(fin, FIN.filter((x) => fin.includes(x)), `${k}：财务二级按「单据、预算、项目、工资、设置」的顺序`); n++;
-  assert.ok(fin.every((x) => FIN.includes(x)), `${k}：财务二级只有这五种（${fin.join('、')}）`); n++;
+  const front = sideNav(me), back = backNav(me, inTopic), items = [...front, ...back];
+  // 一、两边的项
+  assert.deepEqual(front.map((i) => i.label), FRONT, `${k}：科研一边人人一样`); n++;
+  inOrder(back.map((i) => i.label), BACK); n++;
+  inOrder(back.find((i) => i.key === 'finance')?.children.map((c) => c.label) ?? [], FIN); n++;
   // 二、起名
   for (const it of items) {
     for (const c of it.children) {
@@ -62,35 +61,22 @@ for (const [k, me, inTopic, hr] of WHO) {
   // 并成一项的页的栏（如工资的 /staff/salary）按所在一项算
   for (const to of reach) { assert.ok(allowed.includes(to) || allowed.includes(`/${to.split('/')[1]}`), `${k}：${to} 是本人看得到的页`); n++; }
   // 四、高亮
-  for (const it of items) for (const c of it.children) {
-    const o = sideOwner(c.href, items);
+  for (const side of [front, back]) for (const it of side) for (const c of it.children) {
+    const o = sideOwner(c.href, side);
     assert.equal(o.top, it.key, `${k}：打开「${it.label} › ${c.label}」高亮在${it.label}`); n++;
     assert.equal(o.child, c.href, `${k}：打开「${it.label} › ${c.label}」高亮在${c.label}`); n++;
   }
 }
 
-// 权限：财务二级
-const fin = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'finance').children.map((c) => c.label);
-assert.deepEqual(fin('财务岗'), FIN, '财务岗：财务下七项全有'); n++;
-// 改版第三块（12-16）：总览只给中心负责人和财务岗；工资只给能看工资的人
-assert.deepEqual(fin('成员（不在课题里）'), ['单据'], '不在课题里的成员：只有单据（只有咨询一栏）'); n++;
-assert.deepEqual(fin('成员（在课题里，有工资条）'), ['单据'], '课题里的成员：只有单据，库在研究单元页'); n++;
-assert.deepEqual(fin('中心助理'), ['单据', '预算'], '中心助理：预算只看第 03 步评定'); n++;
-const finHref = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'finance').href;
-assert.equal(finHref('财务岗'), '/s-finance', '财务岗：财务一项进总览'); n++;
-assert.equal(finHref('成员（在课题里，有工资条）'), '/requests', '成员：财务一项进单据'); n++;
-assert.equal(finHref('中心助理'), '/requests', '中心助理：财务一项进第一项（单据），预算在下面'); n++;
-// 人员：管人员、管招聘的看名单和招聘；其他人没有这一项，本人的在「我的档案」
-const ppl = (k) => sideNav(...WHO.find(([x]) => x === k).slice(1)).find((i) => i.key === 'people');
-assert.equal(ppl('人事岗').href, '/people', '人事岗：人员进名单'); n++;
-assert.equal(ppl('成员（不在课题里）'), undefined, '成员：侧栏不列人员，本人的从头像菜单「我的档案」进'); n++;
-assert.deepEqual(ppl('人事岗').children.map((c) => c.label), ['名单', '招聘'], '人事岗：人员下的项'); n++;
 // 挂在别的项下的页
 const dir = WHO.find(([x]) => x === '中心负责人');
-const items = sideNav(...dir.slice(1));
-for (const [to, top, child] of [['/token', 'finance', null], ['/resource', 'research', null], ['/s-finance', 'finance', null], ['/agent', 'agent', null], ['/staff', 'finance', '/staff/salary'], ['/salary', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
-  ['/s-system', 'finance', '/admin'], ['/s-center', 'home', null], ['/decide', 'home', '/decide'], ['/people', 'people', '/people'], ['/recruit', 'people', '/recruit'], ['/tasks', 'home', '/tasks'], ['/', 'home', null]]) {
-  assert.deepEqual(sideOwner(to, items), { top, child }, `${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
+const items = sideNav(dir[1]), back = backNav(dir[1], dir[2]);
+for (const [to, top, child] of [['/unit', 'research', null], ['/topic', 'research', null], ['/resource', 'research', null], ['/outcome/arr', 'research', null], ['/iterate', 'research', '/iterate'], ['/agent', 'agent', null], ['/tasks', 'home', '/tasks'], ['/requests', 'docs', null], ['/', 'home', null]]) {
+  assert.deepEqual(sideOwner(to, items), { top, child }, `科研：${to} 高亮在 ${top}`); n++;
+}
+for (const [to, top, child] of [['/s-center', 'overview', null], ['/s-research', 'research', null], ['/s-people', 'people', null], ['/s-finance', 'finance', null], ['/decide', 'decide', null], ['/token', 'finance', null], ['/staff', 'finance', '/staff/salary'], ['/track', 'finance', '/requests'],
+  ['/research/all', 'research', '/research/all'], ['/outcome/arr', 'research', '/outcome/arr'], ['/promotion', 'research', '/promotion'], ['/paper-post', 'research', '/promotion'], ['/people', 'people', '/people'], ['/recruit', 'people', '/recruit'], ['/s-system', 'settings', null], ['/admin', 'settings', null]]) {
+  assert.deepEqual(sideOwner(to, back), { top, child }, `后台：${to} 高亮在 ${top}${child ? ' › ' + child : ''}`); n++;
 }
 for (const to of ['/mine', '/path', '/account', '/feedback', '/guide']) { assert.deepEqual(sideOwner(to, items), { top: null, child: null }, `${to} 在头像菜单，侧栏不高亮`); n++; }
 // 头像菜单
@@ -109,7 +95,7 @@ for (const k of ['外观', '文字大小', '键盘快捷键']) { assert.ok(bar.i
 const tab = readFileSync('web/src/app/TabBar.tsx', 'utf8');
 assert.ok(!/t\('提交'\)/.test(tab) && !/t\('提交'\)/.test(shell), '标签栏和外壳里没有「提交」'); n++;
 assert.ok(!shell.includes('/iterate/submit') && !shell.includes('/requests/new'), '外壳里不再有「提交」弹层的入口'); n++;
-assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'agent', 'research', 'meet']") && tab.includes("['home', 'agent', 'research', 'finance']") && tab.includes("['home', 'agent', 'research', 'people']"), '按岗位给 4 个入口'); n++;
+assert.ok(/TABS_MAX = 4/.test(tab) && tab.includes("['home', 'agent', 'research', 'meet']") && tab.includes("['decide', 'research', 'people', 'finance', 'settings']"), '两边各给 4 个入口'); n++;
 assert.ok(tab.includes('localStorage') && tab.includes('onPointerDown') && tab.includes("aria-label={t('搜索')}"), '长按自选、存在本机、末端搜索圆钮'); n++;
 
 // 改版控件：kit 一并导出；ActDialog、Panel 用 FormSheet / ConfirmDialog，接口不变；确认框默认按钮是取消，危险不用红色
@@ -156,7 +142,7 @@ assert.ok(tab.includes('<FormSheet') && tab.includes('<CheckCircle'), '自选标
 
 // 英文词典里有侧栏上的名字
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
-const names = new Set(WHO.flatMap(([, me, inTopic, hr]) => sideNav(me, inTopic, hr).flatMap((i) => [i.label, ...i.children.map((c) => c.label)])));
+const names = new Set(WHO.flatMap(([, me, inTopic, hr]) => [...sideNav(me), ...backNav(me, inTopic)].flatMap((i) => [i.label, ...i.children.map((c) => c.label)])));
 for (const l of [...names, '我的', '外观', '文字大小', '键盘快捷键', '搜索']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里少了「${l}」`); n++; }
 
 console.log(`shell-nav：${n} 项断言全部通过`);
