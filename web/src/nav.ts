@@ -158,6 +158,9 @@ export function sideRoute(route: string, me: NavMe, inTopic: boolean): string | 
   const land = () => { const b = backNav(me, inTopic); return b.length ? landing(me, b) : '/'; };
   if (clean === '/s-center' && !s.director) return land();
   if (clean === '/s-research' && !dir) return '/research';
+  // 通知里的按钮按事情写地址，收到的人不一定有那一页的权限：代币到「我的 › 币」，换得的额度和申领到自己研究单元的「资源」
+  if (clean === '/token' && !s.seesToken) return '/mine/coin';
+  if (seg === 'resource' && !s.seesRes && (!s.canUse || a === 'cluster' || a === 'api')) return '/unit/mine/resource';
   if (clean === '/s-people' && !s.seesList) return s.seesCands ? '/recruit' : land();
   return null;
 }

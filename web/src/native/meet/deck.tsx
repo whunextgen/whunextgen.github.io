@@ -108,7 +108,7 @@ export function DeckFrame({ d, pos, title, sub, bare, flow, extra, timer, count,
       {d.live && !d.lead && <Segmented size="sm" label={t('翻页')} value={d.follow ? 'follow' : 'own'} onChange={(v) => d.setFollow(v === 'follow', pos)} options={[['follow', t('跟随')], ['own', t('自己翻')]]} />}
     </div>
     <div data-stage="" className={cn('flex h-[42dvh] min-h-80 flex-col overflow-auto rounded-xl bg-card p-3 ring-1 ring-sep md:h-[calc(100dvh-var(--deck-used,13.5rem))] in-[:fullscreen]:h-auto in-[:fullscreen]:flex-1', flow && 'max-md:h-auto')}>{children}</div>
-    <div className="mt-2 flex items-center gap-2">
+    <div data-deck-bar="" className="mt-2 flex items-center gap-2">
       <Button className="max-md:flex-1" disabled={end(-1)} onClick={() => step(-1)}><BackIcon />{t('上一页')}</Button>
       <span data-stage="" className="min-w-14 text-center text-sub text-muted-foreground tabular-nums md:flex-1">{count}</span>
       <Button kind={d.lead ? 'primary' : 'normal'} className="max-md:flex-1" disabled={end(1)} onClick={() => step(1)}>{t('下一页')}<NextIcon /></Button>

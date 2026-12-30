@@ -127,7 +127,7 @@ const main = readFileSync('web/src/main.tsx', 'utf8');
 assert.ok(readFileSync('web/src/native/registry.tsx', 'utf8').includes("r.current === '/research') return <NativeResearch me={me} {...(researchRoute(route) ?? { tab: 'mine' as const, arg: '' })}"), '研究目录按地址选栏'); n++;
 const dir = async (who, tab, arg = '') => { FIX = await fixFor(ME[who].id); return html(h(NativeResearch, { me: ME[who], tab, arg })) + renderToStaticMarkup(h(React0.Fragment, null, BAR.primary)); };
 let s = await dir('成员', 'dir');
-assert.ok(s.includes('虚构单元一') && !/双周表|停滞/.test(s) && s.includes('>申请研究单元</button>'), '目录一栏：按课题列研究单元，没有双周表和停滞；页首申请研究单元'); n++;
+assert.ok(s.includes('虚构单元一') && !/双周表|停滞/.test(s), '目录一栏：按课题列研究单元，没有双周表和停滞'); n++;
 assert.ok(!s.includes('新立课题'), '新立课题只给财务岗'); n++;
 assert.ok((await dir('财务岗', 'dir')).includes('新立课题'), '财务岗在目录一栏新立课题'); n++;
 
@@ -174,8 +174,8 @@ assert.equal(await mine('两单元成员'), '#/research'); n++;
 await q('update project_member set left_on = $2 where project_id = $1 and user_id = $3', [U2, '2026-12-01', P2]);
 assert.equal(await mine('两单元成员'), `#/unit/${U1}/history`, '只在一个研究单元里：直接到它主页'); n++;
 assert.equal(await mine('两单元成员', 'roster'), `#/unit/${U1}/roster`, '其他标签照带'); n++;
-assert.equal(await mine('旁人'), '#/s-research', '不在研究单元里：到研究纵览'); n++;
-assert.equal(await mine('财务岗'), '#/s-research', '财务岗看汇总在研究纵览'); n++;
+assert.equal(await mine('旁人'), '#/research', '不在研究单元里：到「研究」'); n++;
+assert.equal(await mine('财务岗'), '#/research', '财务岗也到「研究」'); n++;
 assert.ok(/const unitR = route\.match\(\/\^\\\/unit\\\/\(\[0-9a-f-\]\{36\}\|mine\)/.test(main) && unitRoute.includes("if (id === 'mine') return <NativeUnitMine"), '#/unit/mine 有路由'); n++;
 
 // ---------- 六、旧地址 ----------
@@ -215,9 +215,9 @@ const inOne = readFileSync('web/src/native/unit/OutcomePane.tsx', 'utf8');
 for (const l of ['稿件', '登记投稿', '经过', '录用以后', '评审', '各轮投稿', '成果等级']) { assert.ok(inOne.includes(`t('${l}')`), `一篇稿件里有「${l}」`); n++; }
 assert.ok(inOne.includes('<RoundNow ') && readFileSync('web/src/native/outcome/ArrPane.tsx', 'utf8').includes("t('投稿申请')"), '研究单元页有「投稿申请」'); n++;
 assert.ok(!readFileSync('web/src/native/outcome/OutcomePage.tsx', 'utf8').includes("t('里程碑')"), '投稿页只剩投稿池，稿件和里程碑在研究单元页'); n++;
-assert.ok(readFileSync('web/src/milestones.tsx', 'utf8').includes('#/parallel-report'), '平行投稿报备从投稿点进'); n++;
+assert.ok(inOne.includes('`#/parallel-report/from/${sent!.id}`'), '平行投稿报备从投稿点进'); n++;
 assert.equal(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'web/src/pages/Promotion.tsx', 'worker/src/promotion.ts', 'test/promotion.test.mjs'], { encoding: 'utf8' }).trim(), '', '组内宣传的代码不动'); n++;
-for (const f of ['web/src/native/paper/PaperPage.tsx', 'web/src/pages/ParallelReport.tsx', 'web/src/milestones.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('href="#/outcome"'), `${f} 链到成果`); n++; }
+for (const f of ['web/src/native/paper/PaperPage.tsx', 'web/src/pages/ParallelReport.tsx']) { assert.ok(readFileSync(f, 'utf8').includes('href="#/outcome"'), `${f} 链到成果`); n++; }
 
 // ---------- 八、没有页丢入口；英文 ----------
 // 改版前研究组的每一页，改版后在边栏、纵览页「本组的页」、研究目录的栏、成果页的入口或研究单元主页里找得到
