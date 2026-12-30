@@ -36,6 +36,8 @@ const NativeThesis = page(() => import('./apply/ThesisPage').then((m) => m.Nativ
 const NativeApply = page(() => import('./apply/ApplyPage').then((m) => m.NativeApply));
 const NativePaper = page(() => import('./paper/PaperPage').then((m) => m.NativePaper));
 const NativePromotion = page(() => import('./promotion/PromotionPage').then((m) => m.NativePromotion));
+// 部件一览：只在开发时有，正式构建里这一行是空的
+const Gallery = import.meta.env.DEV ? page(() => import('./Gallery').then((m) => m.Gallery)) : null;
 const FIN_ITEMS: Item[] = ['requests', 'resource', 'funds', 'staff'];
 
 // 首屏：等本人信息的工夫先把这一页的代码装好。到时不再经过「加载中」（React 从占位换到内容至少要等 0.3 秒）
@@ -54,6 +56,7 @@ export const NATIVE_PAGES = ['/', '/meetings', '/meeting/<排期>', '/unit/<编�
 
 export function nativePage(route: string, shell: ShellState): ReactNode | null {
   const { me, inTopic, hrNav } = shell;
+  if (Gallery && route.split('?')[0] === '/ui-gallery') return <Gallery />;
   const r = routeInfo(route, shell);
   if (r.liveId || r.rehearseId || r.motionId || r.snapId || r.queryId || r.asmId) return null;
   if (r.meetId) return <NativeMeeting key={r.meetId} me={me} id={r.meetId} />;
