@@ -12,7 +12,7 @@ import { day, today } from '../../base';
 import { t, tn } from '../../i18n';
 import { researchHref, topicHref, type ResearchTab } from '../../nav';
 import { useToolbar } from '@/app/Toolbar';
-import { DraftOpen, useLatest } from '../outcome/latest';
+import { DraftLink, useLatest } from '../outcome/latest';
 import { MyResearch } from './MyResearch';
 import { DIR_FILTERS, dirFilter, dirMatch, noDraft, stageText, stageTone, yearsOf, type DirFilter } from './stage';
 import { UnitApplySeg } from './UnitApplySeg';
@@ -101,10 +101,10 @@ function DirList({ me, arg = '' }: { me: Me; arg?: string }) {
   );
 }
 
-// 一组研究单元。状态点进研究单元的「投稿和成果」，「看稿」就地打开最近交的一份（本期没交的是上一份），其余点进研究单元主页
+// 一组研究单元。状态点进研究单元的「投稿和成果」，「稿子」点进研究单元的稿子，其余点进研究单元主页
 export function UnitRows({ rows, focus, label }: { rows: ResearchUnit[]; focus?: string; label: string }) {
   const latest = useLatest();
-  const draft = (u: ResearchUnit) => (u.unit_status !== 'active' ? <Dash /> : <span className="flex flex-wrap items-center gap-x-3">{u.snapshot_in ? <Status tone="done">{t('已交')}</Status> : t('未交')}{latest?.get(u.id) && <DraftOpen s={latest.get(u.id)!} />}</span>);
+  const draft = (u: ResearchUnit) => (u.unit_status !== 'active' ? <Dash /> : <span className="flex flex-wrap items-center gap-x-3">{u.snapshot_in ? <Status tone="done">{t('已交')}</Status> : t('未交')}{latest?.get(u.id) && <DraftLink s={latest.get(u.id)!} />}</span>);
   const own = (u: ResearchUnit) => <>{u.owner_name ?? '—'}{u.mine ? t(' · 本人参与') : ''}</>;
   const state = (u: ResearchUnit) => <Status tone={stageTone(u)}>{t(u.stage_name)}{(u.stage_venue || u.stage_note) && <span className="ml-2 text-small text-muted-foreground">{u.stage_venue ?? u.stage_note}</span>}</Status>;
   return <DataTable label={label} rows={rows} id={(u) => u.id} href={(u) => path(unitHref(u.id))} focus={focus}

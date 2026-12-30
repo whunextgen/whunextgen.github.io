@@ -15,7 +15,7 @@ import { NextIcon, SortDownIcon, SortUpIcon } from './icons';
 import { useCut } from './more';
 
 type Key = string | number | null | undefined;
-export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; below?: (r: T) => ReactNode; wrap?: boolean; width?: string }   // below：主列里、行链接下面另放的链接（看稿），点它不进这一行   // width：写了列宽（w-28）的表按给的宽排，几张同样的表上下对得齐；没写的列分剩下的宽
+export interface Col<T> { key: string; label: string; cell: (r: T, group?: string) => ReactNode; sort?: (r: T) => Key; right?: boolean; wide?: boolean; main?: boolean; below?: (r: T) => ReactNode; wrap?: boolean; width?: string }   // below：主列里、行链接下面另放的链接（稿子），点它不进这一行   // width：写了列宽（w-28）的表按给的宽排，几张同样的表上下对得齐；没写的列分剩下的宽
 type Order = [string, 'asc' | 'desc'];
 
 // 共用一个比较器：localeCompare 每比一次都要重新准备，行多时明显慢
