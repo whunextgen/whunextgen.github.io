@@ -167,6 +167,7 @@ assert.equal((await one('select rejected_at from project_budget_line where id = 
 await as(F, () => q('select reject_line($1, $2)', [L5, '没有可列支的项目']));
 
 // ---------- 六、核算完成：没驳回的各行都放完 ----------
+await q('update budget_source set amount = 120000 where year = 2027 and fund_project_id = $1', [FA]);   // 下面要往甲上再放，先留够本年度可用（0806）
 const ti = (p) => as(F, () => one('select can_issue, fixed::float8, allocated::float8, rejected::float8, open_n from api.topic_issue where year = 2027 and project_id = $1', [p]));
 assert.deepEqual(await ti(P1), { can_issue: true, fixed: 80000, allocated: 80000, rejected: 0, open_n: 0 }, '课题一各行放完：可以核算完成（不看卡）'); n++;
 assert.deepEqual(await ti(P2), { can_issue: false, fixed: 45000, allocated: 0, rejected: 5000, open_n: 2 }, '课题二还有一行没放、一行驳回：不能核算完成（驳回的也算没放完）'); n++;
@@ -262,6 +263,7 @@ const views = async (uid) => {
   out.budget_plan = [{ year: 2027, published: true, plan_at: '2026-10-20', plan_by_name: '虚构中心负责人', total: '1000000', modules: null, tiers: '' }];
   return out;
 };
+await q('update budget_source set amount = 100000 where year = 2027 and fund_project_id = $1', [FA]);   // 摆回以前放超了的样子
 FIX = await views(F);
 const me = { ...meF, perms: [...meF.perms], scoped: [...(meF.scoped ?? [])] };
 // 05 申请：按 fund_project_id 合计（没挂卡的也算），项目甲设备费 = 50000 + 6000(KA) + 40000 + 3000(KA)，劳务费 12000
