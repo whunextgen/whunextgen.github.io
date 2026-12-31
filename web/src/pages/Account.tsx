@@ -198,10 +198,13 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   // 算力行原有的放法（0312 之前已有支出或兑换、没挪走的）也算已放
   for (const l of [...live, ...coinLines]) for (const p of partsOf(l.id)) if (p.fp && num(p.amount) > 0) placed.set(p.fp, r2((placed.get(p.fp) ?? 0) + num(p.amount)));
   for (const a of quarters) for (const p of partsOf(`q${a.q}`)) if (p.fp && num(p.amount) > 0) placed.set(p.fp, r2((placed.get(p.fp) ?? 0) + num(p.amount)));
+  // 保存前各项目已放多少：只拦这次放多了的，已经超出的可以分几次挪走（与 0806 place_fits 一致）
+  const placedWas = new Map<string, number>();
+  for (const id of [...live.map((l) => l.id), ...coinLines.map((l) => l.id), ...quarters.map((a) => `q${a.q}`)]) for (const p of saved.get(id) ?? []) if (p.fp && num(p.amount) > 0) placedWas.set(p.fp, r2((placedWas.get(p.fp) ?? 0) + num(p.amount)));
   const fundIds = [...new Set([...source.keys(), ...placed.keys()])]
     .sort((a, b) => (source.get(b) ?? 0) - (source.get(a) ?? 0) || (fund.get(a)?.name ?? '').localeCompare(fund.get(b)?.name ?? ''));
   const leftOf = (fp: string) => (source.has(fp) ? r2(source.get(fp)! - (placed.get(fp) ?? 0)) : null);
-  const fundOpts = funds.filter((f) => f.status === 'active').sort((a, b) => (leftOf(b.id) ?? -1e15) - (leftOf(a.id) ?? -1e15) || a.name.localeCompare(b.name));
+  const fundOpts = funds.filter((f) => f.status === 'active' && (source.size === 0 || source.has(f.id))).sort((a, b) => (leftOf(b.id) ?? -1e15) - (leftOf(a.id) ?? -1e15) || a.name.localeCompare(b.name));
   const mappedIn = (fp: string, ok: Set<string>) => (subsOf.get(fp) ?? []).find((x) => ok.has(x.id))?.id ?? '';
   const placeName = (fp: string, sub: string) => `${fund.get(fp)?.name ?? fp} · ${sub ? subName.get(sub) ?? sub : t('选科目')}`;
   const leftText = (fp: string) => { const x = leftOf(fp); return x == null ? t('本年度没有列入') : x < -0.005 ? t('超出 {0}', { 0: money(-x) }) : t('还剩 {0}', { 0: money(x) }); };
@@ -246,6 +249,12 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     if (ps.some((p) => num(p.amount) < 0)) out.push(t('「{0}」金额不得为负', { 0: l.purpose }));
     return out;
   });
+
+  if (source.size > 0 && dirty.length > 0 && !stored) for (const [fp, n] of placed) {
+    if (n <= (placedWas.get(fp) ?? 0) + 0.005 || n <= (source.get(fp) ?? 0) + 0.005) continue;
+    const name = fund.get(fp)?.name ?? fp;
+    errors.push(source.has(fp) ? t('「{0}」本年度可用 {1}，这样放超出 {2}，请改放到还有余额的项目', { 0: name, 1: money(source.get(fp)!), 2: money(n - source.get(fp)!) }) : t('「{0}」没有列入本年度总预算，不能往上放', { 0: name }));
+  }
 
   // 「保存」不能点时写明原因
   const saveWhy = busy ? '' : dirty.length === 0 ? '' : errors.length > 0 ? t('有 {0} 处要先改（见下方红字），改好才能保存', { 0: errors.length }) : '';
@@ -330,7 +339,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   // 「放到哪里」和金额两格，预算行、API 充值行共用
   const putCells = (s: Slot, p: Part, i: number, first: boolean) => {
     const sug = first && !s.dis && !p.fp ? lastOf(s).find((x) => (leftOf(x.fp) ?? 0) > 0.005) : undefined, up = first && !s.dis && !p.fp && !!above(s.id);
-    const over = p.fp && (leftOf(p.fp) ?? 0) < -0.005;
+    const out = !!p.fp && source.size > 0 && !source.has(p.fp), over = p.fp && (leftOf(p.fp) ?? 0) < -0.005;
     return <>
       <td className="put" onKeyDown={keys(s)}>
         <PlacePick disabled={s.dis} blank={!p.fp || !p.sub} title={t('「{0}」放到', { 0: s.name })} text={p.fp ? placeName(p.fp, p.sub) : s.dis ? '—' : t('选项目 · 科目')} options={() => placesOf(s)}
@@ -338,6 +347,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
         {(sug || up) && <span className="mt-1 flex flex-wrap gap-2">
           {sug && <Button size="sm" onClick={() => { editPart(s, i, sug); focusRow(s.id, 0, true); }}>{t('建议：{0}', { 0: placeName(sug.fp, sug.sub) })}</Button>}
           {up && <Button size="sm" title={t('把上一行的放法带下来（Ctrl+D）')} onClick={() => carry(s)}>{t('同上一行')}</Button>}</span>}
+        {out && <Sub blk bad data-out="1">{t('这个项目没有列入本年度总预算，请改放')}</Sub>}
         {over && <Sub blk bad data-over="1">{t('这个项目已超出 {0}', { 0: money(-leftOf(p.fp)!) })}</Sub>}</td>
       <td className="r amt" onKeyDown={keys(s)}><Input data-amt="" type="text" inputMode="decimal" autoComplete="off" className="text-right tabular-nums" value={p.amount} disabled={s.dis} aria-label={t('金额')} onFocus={(e) => e.currentTarget.select()} onChange={(e) => editPart(s, i, { amount: e.target.value.replace(/[^\d.-]/g, '') })} />
         {p.sug && <Status tone="doing" className="mt-1">{t('建议')}</Status>}{p.card && <Sub>{t('已挂卡 {0}', { 0: p.card })}</Sub>}</td></>;
