@@ -93,7 +93,15 @@ assert.deepEqual([s.version, s.held, s.held_open, s.can_complete], [1, 2, 2, fal
 assert.match(s.held_reason, /项目「虚构项目乙」学校驳回：虚构：学校不批这个项目/, '待重放的原因'); n++;
 await raises('没放好时不能完成', /还差 2 个课题、2 行没放好；其中 2 行学校驳回待重放；第1季度 API 充值还差 1,000.00 没放/, F, 'select account_year_complete(2027, null)');
 await raises('没重放完不能再报学校', /学校驳回后还在重新核算.*第 2 版/, F, "select apply_school(2027, $1)", [FB]);
-await raises('普通的放法：已核算完成的课题仍要先撤回', /已核算完成，请先撤回核算再改/, F, 'select place_lines(2027, $1::jsonb)', [parts([[L1, FA, 40000], [L1b, FA, 20000]])]);
+await raises('普通的放法：已核算完成的行，合计要等于核定数', /已核算完成：可以换项目·科目或拆开放，合计须仍是核定数/, F, 'select place_lines(2027, $1::jsonb)', [parts([[L1, FA, 100], [L1b, FA, 20000]])]);
+// 核算完成后单行换经费来源（0805）：合计不变就行，已用的那份不能减到已用以下，核算完成不撤
+await place([[L1, FA, 40000], [L1, FC, 10000]]);
+assert.deepEqual((await q('select amount::float a from budget_allocation where line_id = $1 order by amount', [L1])).map((r) => r.a), [10000, 40000], '一行拆到两个项目'); n++;
+await raises('已用的不能挪走', /已使用/, F, 'select place_lines(2027, $1::jsonb)', [parts([[L1, FC, 50000]])]);
+await raises('不能多放', /合计须仍是核定数/, F, 'select place_lines(2027, $1::jsonb)', [parts([[L1, FA, 50001]])]);
+await raises('课题负责人不能换', /无权|不能执行|权限/, O, 'select place_lines(2027, $1::jsonb)', [parts([[L1, FA, 50000]])]);
+assert.equal(Number((await one('select count(*) v from project_budget where year = 2027 and issued_at is not null')).v), 2, '核算完成不撤'); n++;
+await place([[L1, FA, 50000]]);
 // 改放：L1b 放到甲；L2 驳回给课题负责人商量减额，调整通过后放到丙
 await place([[L1b, FA, 20000]]);
 await as(F, () => q("select reject_line($1, '虚构：学校驳回后放不下，请减额')", [L2]));
