@@ -1,0 +1,22 @@
+// 0805：两类提醒只在真能办、真没办成时才列。只用虚构数据
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const db = new PGlite(), run = (f) => db.exec(readFileSync('supabase/migrations/' + f, 'utf8')), files = readdirSync('supabase/migrations').sort();
+for (const f of files) await run(f);
+await run(files.find((f) => f.startsWith('0805_')));
+const def = async (v) => (await db.query('select pg_get_viewdef($1::regclass) d', [v])).rows[0].d, count = (s, x) => s.split(x).length - 1;
+assert.equal(count(await def('todo_src_a_settle'), 'card_settle_missing'), 1); assert.equal(count(await def('todo_src_e_key_failed'), 'secret s'), 1);
+await db.exec('set session_replication_role = replica; alter table project drop constraint project_unit_basics');
+const ins = async (t, o) => (await db.query(`insert into ${t} (${Object.keys(o)}) values (${Object.keys(o).map((_, i) => '$' + (i + 1))}) returning *`, Object.values(o))).rows[0].id;
+const big = await ins('project', { code: 'XB', name: '虚构课题', layer: 'big', active: true, proposed: false });
+const p = await ins('project', { code: 'XU', name: '虚构单元', layer: 'paper', parent_id: big, active: true, proposed: false });
+const op = await ins('unit_key_op', { project_id: p, op: 'create', status: 'failed' }), n = async () => (await db.query('select count(distinct obj_id)::int c from todo_src_e_key_failed where obj_id = $1', [op])).rows[0].c;
+const D = await ins('app_user', { name: '虚构中心负责人', role: 'director', active: true });
+const can = (await db.query("select user_perm($1, 'secret.manage') p", [D])).rows[0].p;
+assert.equal(can, true); assert.equal(await n(), 1, '没有 key 时照旧提醒');
+const cols = (await db.query("select column_name c, data_type t from information_schema.columns where table_name = 'secret' and table_schema = 'public' and is_nullable = 'NO' and column_default is null")).rows;
+const v = Object.fromEntries(cols.map(({ c, t }) => [c, t === 'bytea' ? Buffer.from('x') : t === 'uuid' ? p : /int|numeric/.test(t) ? 1 : 'x']));
+await db.query('alter table secret disable trigger all');
+await ins('secret', { ...v, owner_kind: 'unit', owner_id: p }); assert.equal(await n(), 0, '后来有 key 了就不再提醒');
+console.log('提醒 5 项通过'); process.exit(0);

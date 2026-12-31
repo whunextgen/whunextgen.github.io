@@ -81,14 +81,16 @@ export function FinSalary({ me, arg = '' }: { me: Me; arg?: string }) {
     fields: [{ name: 'way', label: t('发放办法'), type: 'radio', options: PAY_WAYS, value: p.way }],
     run: (v) => saveEdit('person_pay', p.id, { way: p.way }, v) });
   const m = cur;
+  // 人数和合计按表里现有的行算：刚加的人也数进去，不用另一份可能没刷新的汇总
+  const heads = lines.length, sum = lines.reduce((a, l) => a + num(l.amount), 0);
   const acts = !m ? null : {
     chargeAll: { title: t('全部计入劳务行'), label: t('全部计入'), hint: t('本月还没计入劳务行的工资条，都计入所选的劳务行（如中心公共开支的固定工资行）。合计超出这一行剩余的整批计入不了。'),
       fields: [{ name: 'line', label: t('劳务行'), options: lineOpts }], run: (v) => rpc('charge_salary_month', { month: m.month, line: v.line }) } as DoAct,
-    submit: { title: t('提交确认 {0} 工资表', { 0: ym(m.month) }), label: t('提交确认'), hint: <>{t('{people} 人，合计 {0} 元。提交后不能再改，等中心负责人确认。', { people: m.people, 0: money(m.total) })}<SoftGaps lines={lines} /></>, fields: [], run: () => rpc('submit_salary_month', { month: m.month }) } as DoAct,
-    ok: { title: t('确认 {0} 工资表', { 0: ym(m.month) }), label: t('确认'), hint: t('{people} 人，合计 {0} 元。确认后等财务岗点「支出确认」，本人才看得到工资条。', { people: m.people, 0: money(m.total) }), fields: [], run: () => rpc('director_decide_salary_month', { month: m.month, ok: true, note: null }) } as DoAct,
+    submit: { title: t('提交确认 {0} 工资表', { 0: ym(m.month) }), label: t('提交确认'), hint: <>{t('{people} 人，合计 {0} 元。提交后不能再改，等中心负责人确认。', { people: heads, 0: money(sum) })}<SoftGaps lines={lines} /></>, fields: [], run: () => rpc('submit_salary_month', { month: m.month }) } as DoAct,
+    ok: { title: t('确认 {0} 工资表', { 0: ym(m.month) }), label: t('确认'), hint: t('{people} 人，合计 {0} 元。确认后等财务岗点「支出确认」，本人才看得到工资条。', { people: heads, 0: money(sum) }), fields: [], run: () => rpc('director_decide_salary_month', { month: m.month, ok: true, note: null }) } as DoAct,
     back: { title: t('退回 {0} 工资表', { 0: ym(m.month) }), question: t('退回 {0} 工资表？', { 0: ym(m.month) }), label: t('退回给财务岗'), danger: true, hint: t('退回后回到草稿，财务岗修改后可以再提交。退回原因会私信财务岗。'),
       fields: [{ name: 'note', label: t('退回原因'), type: 'area' }], run: (v) => rpc('director_decide_salary_month', { month: m.month, ok: false, note: v.note }) } as DoAct,
-    pay: { title: t('支出确认 {0} 工资表', { 0: ym(m.month) }), label: t('支出确认'), hint: t('{people} 人，合计 {0} 元。支出确认后计入支出，并私信每人工资条，本人即可看到自己的工资条。', { people: m.people, 0: money(m.total) }), fields: [], run: () => rpc('confirm_salary_month', { month: m.month }) } as DoAct,
+    pay: { title: t('支出确认 {0} 工资表', { 0: ym(m.month) }), label: t('支出确认'), hint: t('{people} 人，合计 {0} 元。支出确认后计入支出，并私信每人工资条，本人即可看到自己的工资条。', { people: heads, 0: money(sum) }), fields: [], run: () => rpc('confirm_salary_month', { month: m.month }) } as DoAct,
     del: { title: t('删除 {0} 工资表', { 0: ym(m.month) }), question: t('删除 {0} 的工资表草稿？', { 0: ym(m.month) }), label: t('删除草稿'), danger: true, hint: t('草稿连同名单一起删除。'), fields: [], run: async () => { await rpc('delete_salary_month', { month: m.month }); go('#/staff/salary', true); } } as DoAct,
     undo: { title: t('撤回确认 {0} 工资表', { 0: ym(m.month) }), question: t('撤回 {0} 工资表的确认？', { 0: ym(m.month) }), label: t('撤回确认'), danger: true,
       hint: m.status === 'approved' ? t('中心负责人已确认、还没支出确认：撤回后回到草稿，还没计入支出；改完要重新提交中心负责人确认。原因会记在工资表上，并私信确认的中心负责人。') : t('撤回后本人暂时看不到这个月的工资条，改完要重新提交中心负责人确认。原因会记在工资表上。'),

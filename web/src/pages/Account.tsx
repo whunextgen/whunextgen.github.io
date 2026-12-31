@@ -76,15 +76,14 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
   const subsOf = useMemo(() => { const m = new Map<string, Subject[]>(); for (const f of funds) m.set(f.id, projectSubjectsOf(subjects, cards, f)); return m; }, [funds, subjects, cards]);
   const topicOf = (l: LineExec) => { const p = proj.get(l.project_id); return p?.parent_id && p.layer === 'paper' ? proj.get(p.parent_id) ?? p : p; };
   const issuedOf = new Map(topics.map((tv) => [tv.project_id, tv]));
-  // 评定完成后（fixed）已核算完成的课题先撤回核算再改；登记学校下达后（issued）复盘调增的行照常补放
+  // 评定完成后（fixed）已核算完成的行（0805）：可以换项目·科目或拆开放，合计须仍是核定数；登记学校下达后（issued）复盘调增的行照常补放
   // 学校驳回后待重放的行（0641）：所在课题已核算完成也可以放、驳回
   // 待补放的行（0754：调整申请同意后调增的、新加的）不用撤回核算，直接放
   const topup = (l: LineExec) => num(l.fixed) > num(l.allocated) + 0.005;
-  const issuedLock = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !l.school_hold && !topup(l) && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
-  const locked = (l: LineExec) => !editable || !!l.rejected_at || issuedLock(l);
-  // 议题 #344：核算完成后行是灰的，「拆分」也没了；在行上写明要先撤回核算。核算按整年（0640），撤回在工具栏里，行上不另给按钮
-  const lockedNote = (l: LineExec) => editable && issuedLock(l) && <span className="block max-w-60 text-left whitespace-normal" data-issued-lock="1">
-    <Sub>{t('已核算完成，改项目·科目或拆分先在工具栏里撤回核算（整年）')}</Sub></span>;
+  const accounted = (l: LineExec) => y.stage === 'fixed' && !l.rejected_at && !l.school_hold && !topup(l) && !!issuedOf.get(topicOf(l)?.id ?? '')?.issued_at;
+  const locked = (l: LineExec) => !editable || !!l.rejected_at;
+  const doneNote = (l: LineExec) => editable && accounted(l) && isDirty(l.id) && <span className="block max-w-60 text-left whitespace-normal" data-accounted="1">
+    <Sub>{t('已核算完成：可以换项目·科目或拆开放，合计仍要等于核定数。报过学校的，存好后到「申请」一步重新登记。')}</Sub></span>;
   // 改金额、加一行走调整申请（0754），不用撤回核算；财务岗提的时候写明经费来源
   const srcs = useMemo(() => sourceOptions(cards, funds), [cards, funds]);
   const change = (l: LineExec) => { const p = proj.get(l.project_id); return editable && p && <LineChange topic={p} year={year} line={l} cats={cats} changes={changes} open={changeOpen} sources={srcs} setAct={(a) => setDlg({ ...a, hint: a.hint ?? '', submitLabel: a.submitLabel ?? t('提交') })} reload={reload} />; };
@@ -243,6 +242,7 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
     if (ps.some((p) => num(p.amount) > 0 && (!p.fp || !p.sub))) out.push(unmapped(l) && ps.some((p) => p.fp && !p.sub)
       ? t('「{0}」没选科目：预算科目「{1}」还没有对应的学校科目，先到预算参数设置对应，或手选科目', { 0: l.purpose, 1: cat.get(l.category_id) ?? '' })
       : t('「{0}」有一份没选项目或科目', { 0: l.purpose }));
+    if (accounted(l) && sumOf(ps) < num(l.fixed) - 0.005) out.push(t('「{0}」已核算完成，合计要等于核定数 {1}，还差 {2}', { 0: l.purpose, 1: money(l.fixed), 2: money(num(l.fixed) - sumOf(ps)) }));
     if (ps.some((p) => num(p.amount) < 0)) out.push(t('「{0}」金额不得为负', { 0: l.purpose }));
     return out;
   });
@@ -361,9 +361,9 @@ export function AccountTable({ y, lines, allocs, funds, sources, subjects, cards
         {putCells(s, p, i, k === 0)}
         <td className="r"><div className="flex flex-wrap items-center justify-end gap-2">
           {partActs(s, p, i, all.length, k === 0)}
-          {k === 0 && editable && y.stage === 'fixed' && !dis && <Button size="sm" onClick={() => rejectAct(l)}>{t('驳回')}</Button>}
+          {k === 0 && editable && y.stage === 'fixed' && !dis && !accounted(l) && <Button size="sm" onClick={() => rejectAct(l)}>{t('驳回')}</Button>}
           {k === 0 && change(l)}
-          {k === 0 && lockedNote(l)}
+          {k === 0 && doneNote(l)}
         </div></td>
       </tr>));
     if (!seq.current.includes(l.id)) seq.current.push(l.id);

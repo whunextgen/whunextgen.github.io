@@ -75,12 +75,12 @@ eq(await L(L1), { fixed: 25000, allocated: 20000, used: 8000 }, '同意后核定
 ok((await one('select topup_since from project_budget_line where id = $1', [L1])).topup_since, '标为待补放'); eq((await one("select count(*)::int c from todo_src_a_topup where user_id = $1 and obj_id = $2", [F, L1])).c, 1, '进财务岗原有的待补放待办');
 eq((await one('select line_live($1) v', [L1])).v, true, '补放前照常可以支出');
 
-// 二、补放：不用撤回核算；没有待补放的行仍锁着；已用的不能减
-await no('没有待补放的行仍锁着', /已核算完成/, F, ...place(L2, [[FB, 10000]]));
+// 二、补放：不用撤回核算；没有待补放的行只能换来源，合计不变（0805）；已用的不能减
+await no('没有待补放的行，合计不能变', /已核算完成/, F, ...place(L2, [[FB, 9999]]));
 await no('已用的放法不能去掉', /已使用 8000/, F, ...place(L1, [[FB, 25000]]));
 await as(F, ...place(L1, [[FA, 20000], [FB, 5000]]));
 eq(await L(L1), { fixed: 25000, allocated: 25000, used: 8000 }, '补放好了');
-eq((await one('select topup_since from project_budget_line where id = $1', [L1])).topup_since, null, '放够后不再标待补放'); await no('放够后又锁上', /已核算完成/, F, ...place(L1, [[FA, 25000]]));
+eq((await one('select topup_since from project_budget_line where id = $1', [L1])).topup_since, null, '放够后不再标待补放'); await no('放够后合计又不能变', /已核算完成/, F, ...place(L1, [[FA, 24999]]));
 
 // 三、加一行：课题负责人提，财务核对，中心负责人同意，放好就能支出
 const c3 = (await as(O, "select submit_line_add(2027, $1, $2, '虚构新行', 3000, 2000, 0, 0, '虚构原因') id", [P1, CE]))[0].id;
