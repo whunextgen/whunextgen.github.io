@@ -41,7 +41,7 @@ export const FIN_ROUTES: FinRoute[] = [
   { at: '^/requests(?:/new)?$', files: ['native/finance/Requests.tsx', 'native/requests/Ask.tsx'], first: v('request', 'card_pick', 'subject', 'expense_type', 'users', 'project_tag', 'line_pick', 'project', 'budget_year'), more: v('rule_lookup', 'reimb_ask') },
   // 库
   { at: '^/resource/cluster$', files: ['pages/Cluster.tsx'], first: v('cluster_quota', 'cluster_topic', 'cluster_node', 'cluster_account', 'cluster_request', 'cluster_usage', 'sync_heartbeat') },
-  { at: '^/resource/api$', files: ['pages/Api.tsx', 'pages/System.tsx'], first: v('resource', 'unit_api_key', 'api_quarter', 'api_grant', 'unit_key_access', 'unit_key_op', 'sync_heartbeat'), more: v('llm_usage', 'transcript_llm_setting') },
+  { at: '^/resource/api$', files: ['pages/Api.tsx', 'pages/ApiSync.tsx', 'pages/System.tsx'], first: v('resource', 'unit_api_key', 'api_quarter', 'api_grant', 'unit_key_access', 'unit_key_op', 'sync_heartbeat', 'api_sync'), more: v('llm_usage', 'transcript_llm_setting') },
   { at: '^/resource/pool$', files: ['pages/Resource.tsx'], first: v('resource', 'resource_request', 'resource_plan', 'resource_waiting', 'expense_draft') },
   { at: `^/res(?:ource/stock)?/${ID}$`, files: ['native/finance/ResOne.tsx', 'pages/ResourceOne.tsx'], first: [['resource', { id: '$1' }]], more: by('resource_id', 'allocation', 'resource_stock', 'resource_request') },
   { at: '^/resource/stock$', files: ['pages/Resource.tsx'], first: v('resource', 'allocation', 'people_pick', 'resource_stock', 'secret_access', 'request', 'year_check', 'api_quarter', 'unit_api_key') },

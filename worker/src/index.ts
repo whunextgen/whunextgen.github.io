@@ -9,6 +9,7 @@ import { aldineSync } from './aldine-sync.ts';
 import { AldineBearer, AldineNotConnected, CONNECT_CALLBACK, CONNECT_COOKIE, CONNECT_TTL, ConnectRefused, aldineRevokePending, aldineTokenFor, connectFinish, connectStart, type ConnDeps } from './aldine-connect.ts';
 import { ALDINE_HINT, ALDINE_OFF, ALDINE_READ_TOOLS, ALDINE_TOOLS, ALDINE_TOOL_NAMES, ALDINE_TOTAL_MS, callAldineTool, errorCode, notConnected, resultFailed, type ToolResult } from './aldine-tools.ts';
 import { aldineWatch } from './aldine-watch.ts';
+import { GR_CALLBACK, GR_COOKIE, GR_TTL, GrRefused, apiSync, grDisconnect, grFinish, grStart, type ApiDeps } from './api-sync.ts';
 import { OFFICE_FN, officeAround, officeRead, officeWatch, officeWrite, type OfficeDeps } from './office.ts';
 import { unitDrafts, type DraftDeps } from './unit-draft.ts';
 import { withAldineAliases, AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
@@ -84,6 +85,8 @@ export const VIEWS = new Set(['status_change', 'person_now', 'person_span', 'peo
   'promotion_file',
   // 联动修补 e 线（0390–0393）：同步程序心跳、集群账号停用单、库存不足时的支出草稿、入库后待分发
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
+  // 研究单元的 key 自动对账（0807）：平台连接、方式、最近一次的结果、对不上的单元
+  'api_sync',
   // 联动修补 c 线（0370–0375）
   'aldine_op', 'aldine_people', 'aldine_manual', 'aldine_watch',
   // 会议线（0382–0383）
@@ -555,6 +558,9 @@ export const RPC: Record<string, [string, string][]> = {
   // 联动修补 e 线（0390–0393）：QOS 名存档、平台 key 编号、同步程序与对账机器人心跳、集群账号停用单回告
   set_unit_qos: [['unit', 'uuid'], ['qos', 'text']],
   set_unit_key_id: [['project', 'uuid'], ['key_id', 'text']],
+  // 自动对账（0807）：换方式、指定平台上的 key。只有中心负责人在网页上能办，库里核对
+  set_api_sync_mode: [['mode', 'text'], ['confirm', 'boolean']],
+  bind_unit_key: [['project', 'uuid'], ['key_id', 'text']],
   sync_heartbeat: [['name', 'text'], ['note', 'text']],
   // 对账机器人回写平台余额（0592）：接口资源的服务商账户余额和日期，不再手工填
   report_resource_balance: [['resource', 'uuid'], ['balance', 'numeric'], ['on', 'date']],
@@ -4093,6 +4099,9 @@ export async function mcpToolList(run: Run, uid: string, scope?: string) {
 }
 const connDeps = (run: Run, svc: Fetcher, vault: string, now?: () => number, later?: ConnDeps['later']): ConnDeps =>
   ({ run, svc, site: SITE, seal: (o, p) => seal(vault, o, p), unseal: (o, c) => unseal(vault, o, c), now, later });
+// 研究单元 key 的平台（0807）
+export const apiDeps = (env: Env, later?: ApiDeps['later']): ApiDeps =>
+  ({ run: pgRun(env), site: SITE, fetch: (url, init) => fetch(url, init), seal: (o, p) => seal(env.VAULT_KEY!, o, p), unseal: (o, c) => unseal(env.VAULT_KEY!, o, c), later });
 // 结果原样交给调用方（含 Aldine 的 isError、structuredContent），不再包一层
 class RawResult { result: ToolResult; constructor(result: ToolResult) { this.result = result; } }
 async function aldineTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, ext: McpExt): Promise<RawResult> {
@@ -4868,6 +4877,28 @@ export default {
         }
       }
 
+      // 连接 GreatRouter（0807）：只有中心负责人；转到平台的同意页，由本人点同意，回来核对过再加密存
+      if (url.pathname === '/auth/greatrouter/connect' || url.pathname === GR_CALLBACK) {
+        const start = url.pathname !== GR_CALLBACK, uid = (await session())?.uid ?? null;
+        if (start && url.host !== new URL(SITE).host && !url.searchParams.has('at')) return new Response(null, { status: 302, headers: { location: `${SITE}/auth/greatrouter/connect?at=1` } });
+        if (!uid && start) return new Response(null, { status: 302, headers: { location: `/auth/feishu/login?to=${encodeURIComponent('/resource/api')}` } });
+        const go = (location: string, cookie: string, age: number) => new Response(null, { status: 302, headers: { location, 'set-cookie': setCookie(GR_COOKIE, cookie, age), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+        const back = (msg: string) => go(`${appOrigin}/resource/api?gr=${encodeURIComponent(msg)}`, '', 0);
+        const [me] = uid ? await withUser(env, uid, (sql) => sql`select app_role() = 'director' as ok`) : [];
+        if (uid && !me?.ok) return json({ error: '由中心负责人本人连接' }, 403);
+        if (!env.VAULT_KEY) return back('not_ready');
+        const d = apiDeps(env, ctx ? (p) => ctx.waitUntil(p) : undefined);
+        try {
+          if (start) { const s = await grStart(d, uid!); return go(s.location, s.cookie, GR_TTL); }
+          await grFinish(d, uid, jar[GR_COOKIE], url.searchParams);
+          return back('ok');
+        } catch (e: any) {
+          if (e instanceof GrRefused) return back(e.code);
+          console.error('连接 GreatRouter', e?.name, e?.status ?? e?.code ?? '');
+          return back('failed');
+        }
+      }
+
       if (url.pathname === '/auth/feishu/callback' && jar.fp_grant) {
         const back = (msg: string) => { const h = new Headers({ location: `${appOrigin}/?grant=${encodeURIComponent(msg)}#/iterate` }); h.append('set-cookie', setCookie('fp_grant', '', 0)); h.append('set-cookie', setCookie('fp_state', '', 0)); return new Response(null, { status: 302, headers: h }); };
         const guid = await verify(env.SESSION_SECRET, 'grant', jar.fp_grant);
@@ -5176,6 +5207,12 @@ export default {
         if (env.ALDINE && env.VAULT_KEY) await aldineRevokePending(connDeps(pgRun(env), env.ALDINE, env.VAULT_KEY), uid).catch((e) => console.error('作废 Aldine 授权', e?.name));
         return json({ result: null }, 200, cors);
       }
+      // 断开 GreatRouter（0807）：库里先删，再到平台作废；返回平台有没有确认
+      if (url.pathname === '/api/greatrouter/disconnect' && req.method === 'POST') {
+        if (req.headers.get('origin') !== appOrigin) return json({ error: '来源不允许' }, 403, cors);
+        if (!env.VAULT_KEY) return json({ error: '尚未配置加密口令' }, 503, cors);
+        return json({ result: { revoked: await grDisconnect(apiDeps(env), uid) } }, 200, cors);
+      }
       // 密钥与账号：保存时加密，取用时解密；数据库里只有密文，每次取用都留记录
       // 测试会（0256）：中心负责人建一场、删日程
       const gt = url.pathname.match(/^\/api\/grant-test\/(create|delete)$/)?.[1];
@@ -5264,6 +5301,8 @@ export default {
         await aldineRevokePending(d);
         return aldineSync(pgRun(env), (uid) => new AldineBearer(d, uid), SITE);
       } : null,
+      // 研究单元的 key 对账（0807）：登记了 key 操作才叫醒，另每 4 小时核对一遍
+      apiSync: env.VAULT_KEY ? () => apiSync(apiDeps(env)) : null,
       aldineWatch: env.ALDINE && env.SESSION_SECRET ? () => aldineWatch(pgRun(env), (uid, fn) => withAldine(env.ALDINE!, SITE, aldineCallback(), oidcMint(env.SESSION_SECRET, pgRun(env), uid), fn)) : null,
       feedbackSync: async () => { try { await feedbackSync(env); } finally { await assistReassignSync(env); } },
       websiteSync: () => websiteSync(env),
