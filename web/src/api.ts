@@ -418,6 +418,12 @@ export interface ApiSyncItem { project_id: string; code: string; name: string; k
 export interface ApiSync { mode: 'off' | 'shadow' | 'on'; state: 'none' | 'active' | 'error'; connected_at: string | null; connected_by_name: string | null; conn_error: string | null;
   last_at: string | null; last_ok: boolean | null; last_mode: 'shadow' | 'on' | null; last_result: string | null; items: ApiSyncItem[]; keys: { id: string; name: string; tail: string | null; limit: number | null; used: number | null }[];
   shadow_at: string | null; shadow_open: number | null; balance: string | null; balance_on: string | null; balance_unit: string | null; can_act: boolean }
+// GPU 集群的自动同步（0809）：plan 是准备做的，done 是做过的，items 是对不上的；kind 的说法在 pages/ClusterSync.tsx
+export interface ClusterSyncRow { kind: string; code: string | null; name: string | null; user?: string | null; a?: number | null; b?: number | null; note?: string | null; at?: string }
+export interface ClusterSync { mode: 'off' | 'shadow' | 'on'; auto_open: boolean; seen_at: string | null; local_write: boolean | null; last_at: string | null; last_ok: boolean | null; last_mode: 'shadow' | 'on' | null;
+  counts: { nodes?: number; units?: number; users?: number }; errors: string[]; shadow_at: string | null; shadow_open: number | null; plan: ClusterSyncRow[]; items: ClusterSyncRow[]; done: ClusterSyncRow[];
+  requests: { id: string; user_name: string; username: string; created_at: string; approved_at: string | null; approved_by_name: string | null }[];
+  tokens: { id: string; tail: string; expires_at: string; last_used_at: string | null }[]; can_act: boolean; can_open: boolean }
 export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
 // 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
 export interface ResourceWaiting { id: string; resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; requested_by: string; requester_name: string | null;

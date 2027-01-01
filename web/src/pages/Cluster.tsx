@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { list, rpc, useViews, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type ClusterTopic, type ClusterUsage, type Me, type SyncHeartbeat } from '../api';
+import { list, rpc, useViews, type ClusterAccount, type ClusterNode, type ClusterQuota, type ClusterRequest, type ClusterSync, type ClusterTopic, type ClusterUsage, type Me, type SyncHeartbeat } from '../api';
 import { can, day, num } from '../base';
 import { type Act, ActHost, Button, Empty, Fold, Foot, Group, Loading, Note, Stats, Status, toneOf } from '../native/kit';
 import { Pane, PlainTable, When } from '../native/pane';
 import { t, LOCALE } from '../i18n';
 import { unitHref } from '../unitBasics';
 import { topicHref } from '../nav';
+import { ClusterSyncPane } from './ClusterSync';
 
 // 集群管理（资源岗）：把散在「资源调配」「资产盘点」「课题管理」里的卡时集中到一页。
 // 集群一侧每天整份上报节点、用量和执行回执，这里只读；资源岗做的是核对接账号、办结开户申请、确认各研究单元的额度对得上。
@@ -21,14 +22,15 @@ type HourKey = 'granted_hours' | 'used_hours' | 'left_hours' | 'expired_hours';
 export function ClusterPage({ me }: { me: Me }) {
   const sync = can(me, 'cluster.sync');
   const grant = can(me, 'resource.grant');
-  const { data, error, reload } = useViews<{ cq: ClusterQuota[]; topics: ClusterTopic[]; nodes: ClusterNode[]; accs: ClusterAccount[]; reqs: ClusterRequest[]; use: ClusterUsage[]; beat: SyncHeartbeat[] }>({
-    cq: ['cluster_quota'], topics: ['cluster_topic'], nodes: ['cluster_node'], accs: ['cluster_account'], reqs: ['cluster_request'], use: ['cluster_usage'], beat: ['sync_heartbeat'],
+  const { data, error, reload } = useViews<{ cq: ClusterQuota[]; topics: ClusterTopic[]; nodes: ClusterNode[]; accs: ClusterAccount[]; reqs: ClusterRequest[]; use: ClusterUsage[]; beat: SyncHeartbeat[]; auto: ClusterSync[] }>({
+    cq: ['cluster_quota'], topics: ['cluster_topic'], nodes: ['cluster_node'], accs: ['cluster_account'], reqs: ['cluster_request'], use: ['cluster_usage'], beat: ['sync_heartbeat'], auto: ['cluster_sync'],
   });
   const [act, setAct] = useState<Act | null>(null);
   const [copied, setCopied] = useState('');
   const [past, setPast] = useState(false);   // 已办结的开户申请，点开才列
   if (!data) return <Loading error={error} />;
 
+  const auto = data.auto[0], own = auto?.mode === 'on';   // 开着时由正则自己的同步程序办，回音看「自动同步」一栏
   const quotas = [...data.cq].sort((a, b) => a.project_code.localeCompare(b.project_code));
   const sum = (k: HourKey) => quotas.reduce((s, q) => s + num(q[k]), 0);
   const short = quotas.filter((q) => num(q.left_hours) <= 0);
@@ -82,7 +84,7 @@ export function ClusterPage({ me }: { me: Me }) {
       {!sync && <Note>{t('账号核对和开户办结需要集群同步权限（cluster.sync），当前账号只能查看。额度以集群回执为准；某笔兑换在集群上没有执行时，联系集群管理员。')}</Note>}
 
       <Pane title={t('研究单元的卡时与 QOS')} note={t('{length} 个研究单元', { length: quotas.length })}>
-        {data.beat.filter((b) => b.name === 'cluster').map((b) => (b.stale ? <Note key={b.name} tone="bad" className="mb-3">{t('集群同步程序最近一次回音：{0}{1}', { 0: at(b.last_at), 1: t('（已失联，请检查同步程序）') })}</Note>
+        {!own && data.beat.filter((b) => b.name === 'cluster').map((b) => (b.stale ? <Note key={b.name} tone="bad" className="mb-3">{t('集群同步程序最近一次回音：{0}{1}', { 0: at(b.last_at), 1: t('（已失联，请检查同步程序）') })}</Note>
           : <p key={b.name} className="mb-3 px-1 text-small text-muted-foreground">{t('集群同步程序最近一次回音：{0}{1}', { 0: at(b.last_at), 1: '' })}</p>))}
         {quotas.length === 0 ? <Empty>{t('还没有研究单元换得 GPU 卡时。')}</Empty> : <PlainTable label={t('研究单元的卡时与 QOS')} rows={quotas} id={(q) => q.project_id} cols={[
           { label: t('研究单元'), wide: true, cell: (q) => <>{unit(q.project_id, q.project_name, q.project_code)}
@@ -98,6 +100,8 @@ export function ClusterPage({ me }: { me: Me }) {
         {short.length > 0 && <Foot>{t('剩余为 0 的研究单元：')}{short.map((q) => q.project_name).join(t('、'))}。{t('作业会一直排队，需要负责人在研究单元页再换卡时。')}</Foot>}
         <Foot>{t('每笔兑换买后有效期内可用，先买的先扣。回执是集群按该研究单元的 QOS 设定额度后报回的确认；「已执行」且总额度与累计换得减已过期一致才算对得上。回执「未执行」会提醒资源岗和研究单元负责人。QOS 名在研究单元成立时定下，改编号不变。')}</Foot>
       </Pane>
+
+      {auto && <ClusterSyncPane s={auto} onDone={reload} />}
 
       <Pane title={t('按课题汇总')}>
         {data.topics.length === 0 ? <Empty>{t('暂无课题下的研究单元换得卡时。')}</Empty> : <PlainTable label={t('按课题汇总')} rows={[...data.topics].sort((a, b) => a.topic_code.localeCompare(b.topic_code))} id={(x) => x.topic_id} cols={[

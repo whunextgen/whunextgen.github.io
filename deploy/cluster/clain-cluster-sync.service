@@ -1,0 +1,15 @@
+[Unit]
+Description=CLAIN GPU 集群和正则的同步（一轮）
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=clainsync
+Group=clainsync
+ExecStart=/usr/bin/python3 -I /opt/clain-cluster-sync/clain_cluster_sync.py --once
+TimeoutStartSec=10min
+UMask=0077
+Nice=5
+# 开账号要经 sudo 调助手脚本，它要写 /etc/passwd 和 /home：
+# 不能加 NoNewPrivileges、ProtectSystem、ProtectHome，也不能加 RestrictAddressFamilies、LockPersonality、SystemCallFilter 一类（写了 User= 时它们会自动带上 NoNewPrivileges，sudo 就用不了）

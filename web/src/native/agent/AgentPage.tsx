@@ -44,7 +44,7 @@ export function NativeAgent({ me, route }: { me: Me; route: string }) {
   const one = tap ? data.tokens.find((x) => x.id === tap) : undefined, make = () => setAct(createAct);
   const wideSwitch = admin ? <Button size="sm" onClick={() => setAll(!all)}>{all ? t('只看本人') : t('看全部成员')}</Button> : undefined;
   const linked = conn && conn.state !== 'none', connState = conn?.state === 'active' ? t('已连接') : conn?.state === 'error' ? t('须重新连接') : t('未连接');
-  const scope = (x: ApiToken) => (!x.scope || x.scope === 'full' ? t('本人现有权限') : x.scope === 'mail_sync' ? t('邮件后台同步') : x.scope === 'mail_delivery' ? t('邮件后台投递') : t('邮件智能抽取'));
+  const scope = (x: ApiToken) => (!x.scope || x.scope === 'full' ? t('本人现有权限') : x.scope === 'mail_sync' ? t('邮件后台同步') : x.scope === 'mail_delivery' ? t('邮件后台投递') : x.scope === 'cluster' ? t('GPU 集群同步') : t('邮件智能抽取'));
   const stop = (x: ApiToken) => setAct({ title: t('停用令牌：{name}', { name: x.name }), label: t('停用'), danger: true, fields: [], hint: t('停用后使用这个令牌的智能体立即不能再访问，不可恢复。'), run: () => rpc('revoke_api_token', { id: x.id }) });
   const callTable = (rows: ApiCall[], who: boolean) => (rows.length === 0 ? <Empty action={<Button href="#/agent/link">{t('看怎样连接')}</Button>}>{t('还没有操作记录。')}</Empty>
     : <DataTable label={t('操作记录')} rows={rows} id={(c) => String(c.id)} initial={['at', 'desc']} cols={[
