@@ -183,13 +183,14 @@ eq((await one('select status, adopt_state from feedback where id=$1', [fb2])), {
 ok((await one("select count(*)::int c from object_event where obj_kind='feedback' and obj_id=$1 and event='adopt_paid'", [fb2])).c === 0, '没有发币事件');
 
 // ---------- 九、劳务发放表跳过离开以后月份的排布 ----------
+const mon = (await one("select to_char(date_trunc('month', app_today()) + interval '2 months', 'YYYY-MM-DD') m")).m;   // 离开以后的月份，按当天推算
 const tpl = (await one("insert into card_template (code, name, locked) values ('XT','虚构模板',false) returning id")).id;
-const card = (await one("insert into fund_card (card_no, name, template_id, start_date, cutoff_date, settle_date, end_rule, owner_id) values ('9-XUNI','虚构卡',$1,'2026-01-01','2027-12-31','2028-06-30','carry',$2) returning id", [tpl, D])).id;
+const card = (await one("insert into fund_card (card_no, name, template_id, start_date, cutoff_date, settle_date, end_rule, owner_id) values ('9-XUNI','虚构卡',$1,'2026-01-01','2099-12-31','2100-06-30','carry',$2) returning id", [tpl, D])).id;
 const pt = (await one("insert into pay_type (name, subject_code) values ('虚构劳务','labor') returning id")).id;
-for (const [pid, mo] of [[pC, '2026-11-01'], [pC, '2027-01-01'], [pA, '2027-01-01']])
+for (const [pid, mo] of [[pC, '2026-11-01'], [pC, mon], [pA, mon]])
   await q('insert into staff_assignment (person_id, pay_type_id, month, card_id, amount) values ($1,$2,$3,$4,100)', [pid, pt, mo, card]);
-await call(F, "select build_payroll('2027-01-01')");
-eq((await q("select person_id from staff_assignment where month='2027-01-01' and sheet_id is not null")).map((r) => r.person_id), [pA], '离开以后月份的排布不进发放表');
+await call(F, "select build_payroll($1)", [mon]);
+eq((await q("select person_id from staff_assignment where month=$1 and sheet_id is not null", [mon])).map((r) => r.person_id), [pA], '离开以后月份的排布不进发放表');
 await call(F, "select build_payroll('2026-11-01')");
 eq((await one("select count(*)::int c from staff_assignment where month='2026-11-01' and person_id=$1 and sheet_id is not null", [pC])).c, 1, '离开当月照发');
 ok((await call(H, "select count(*)::int c from api.owned_by where person_id=$1 and obj_kind='staff_assignment'", [pC]))[0].c === 1, '没进发放表的排布列在名下');

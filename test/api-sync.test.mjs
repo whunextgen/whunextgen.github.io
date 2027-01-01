@@ -187,6 +187,7 @@ await worker.scheduled({}, env); ok(gr.calls.length > idle, '满 4 小时核对�
 // ---------- 六、调上限：自动只往上，往下要有人点 ----------
 await open(c, 'quota'); await round(); eq(limit('kc'), 40, '自动登记的单子不往下调'); eq((await op(c, 'quota')).status, 'done'); like((await op(c, 'quota')).result, /没有自动调低/);
 like(await mcp(tBot, 'call_action', { action: 'request_unit_key_op', args: { project: c, op: 'quota' } }), /网页/, '令牌不能点调低');
+const byStaff = await rpc(staff, 'request_unit_key_op', { project: c, op: 'quota' }); ok(byStaff.status >= 400 && /中心负责人/.test(JSON.stringify(byStaff.body ?? byStaff)), '资源岗不能点调低');
 eq((await rpc(dir, 'request_unit_key_op', { project: c, op: 'quota' })).status, 200); await round();
 eq(limit('kc'), 10, '有人点了才往下调'); eq((await op(c, 'quota')).status, 'done'); eq((await state()).items, []);
 await grant(c, 5); await open(c, 'quota'); await round(); eq(limit('kc'), 15, '又换了额度的调到累计额度');

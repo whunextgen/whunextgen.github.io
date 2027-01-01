@@ -523,6 +523,7 @@ begin
     -- 有人点的「按累计额度改上限」：可以往下调；已有自动登记、还没办的，改成按人点的办
     if api_sync_mode() <> 'on' then raise exception '自动对账开着时才能按累计额度改上限'; end if;
     if app_via() like 'token:%' then raise exception '请在网页「资源 › API」办理'; end if;
+    perform api_sync_director();
     if not exists (select 1 from secret where owner_kind = 'unit' and owner_id = p_project) then raise exception '这个研究单元没有 key'; end if;
     if exists (select 1 from unit_key_off where project_id = p_project) then raise exception '这个研究单元的对账已暂停，先点「恢复对账」'; end if;
     if q <= 0 then raise exception '这个研究单元没有 API 额度'; end if;
