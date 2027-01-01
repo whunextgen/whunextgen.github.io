@@ -1,4 +1,4 @@
-// 年终报告的页面（0809；web/src/native/year）：授权、分屏、英文、少屏、信、菜单里的一项、滚轮。数据都是虚构的
+// 年终报告的页面（0808；web/src/native/year）：授权、分屏、英文、少屏、信、菜单里的一项、滚轮。数据都是虚构的
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';

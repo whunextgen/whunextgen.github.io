@@ -87,7 +87,7 @@ export const VIEWS = new Set(['status_change', 'person_now', 'person_span', 'peo
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
   // 研究单元的 key 自动对账（0807）：平台连接、方式、最近一次的结果、对不上的单元
   'api_sync',
-  // 年终报告（0809）：有没有、本人的内容（授权以后才有）、中心负责人管开关用的总数
+  // 年终报告（0808）：有没有、本人的内容（授权以后才有）、中心负责人管开关用的总数
   'year_report_entry', 'year_report', 'year_report_admin',
   // 联动修补 c 线（0370–0375）
   'aldine_op', 'aldine_people', 'aldine_manual', 'aldine_watch',
@@ -563,7 +563,7 @@ export const RPC: Record<string, [string, string][]> = {
   // 自动对账（0807）：换方式、指定平台上的 key。只有中心负责人在网页上能办，库里核对
   set_api_sync_mode: [['mode', 'text'], ['confirm', 'boolean']],
   bind_unit_key: [['project', 'uuid'], ['key_id', 'text']],
-  // 年终报告（0809）：授权、撤回只有本人，两个开关只有中心负责人，都只在网页上，库里核对
+  // 年终报告（0808）：授权、撤回只有本人，两个开关只有中心负责人，都只在网页上，库里核对
   agree_year_report: [['year', 'int'], ['person_id', 'uuid']],
   withdraw_year_report: [['year', 'int'], ['person_id', 'uuid']],
   set_year_report_open: [['year', 'int'], ['open', 'boolean'], ['closes_on', 'date']],

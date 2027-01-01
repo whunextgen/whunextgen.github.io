@@ -1,6 +1,6 @@
 {
   "name": "finance-portal",
-  "version": "1.20.44",
+  "version": "1.20.45",
   "private": true,
   "type": "module",
   "scripts": {

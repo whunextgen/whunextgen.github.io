@@ -1,4 +1,4 @@
-// 年终报告（0809）：先是授权，本人点了「授权并查看」才去取内容；之后整屏打开，一屏一屏翻。
+// 年终报告（0808）：先是授权，本人点了「授权并查看」才去取内容；之后整屏打开，一屏一屏翻。
 // 上滑、滚轮、方向键、下面的按钮都能翻；一屏放不下的先在这一屏里滚，到头再翻。不自动翻页。内容由库里来，按纯文字显示。
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type TouchEvent, type WheelEvent } from 'react';
 import { Dialog } from 'radix-ui';

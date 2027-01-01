@@ -251,7 +251,7 @@ export function sideNav(me: NavMe): SideItem[] {
       children: kids(kid(true, '/iterate', t('迭代')), kid(true, '/research/apply', t('立项'), '/apply')) },
     { key: 'meet', label: t('会议'), href: '/meetings', own: [], children: me.finmeet ? kids(kid(true, '/meetings', t('全部')), kid(true, '/finmeet', t('财务人事'))) : [] },
     { key: 'docs', label: t('单据'), href: '/requests', own: ['/track'], children: [] },
-    // 年终报告（0809）：只在开放期内、给有自己那一份的人，过期自动没有。一次性的例外，不是常设的一项
+    // 年终报告（0808）：只在开放期内、给有自己那一份的人，过期自动没有。一次性的例外，不是常设的一项
     ...(me.year_report ? [{ key: 'year' as const, label: yearName(me.year_report), href: '/year-report', own: [], children: [] }] : []),
   ];
 }

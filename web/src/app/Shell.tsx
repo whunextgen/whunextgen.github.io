@@ -123,7 +123,7 @@ export function Shell({ children }: { children: ReactNode }) {
   // 群通知记录一栏按 can_notice 显示（#225-3）；财务人事会议（0324）只有参会人边栏上有这一项。只随登录身份变
   const noticeQ = useQuery({ ...viewQuery<{ can_notice: boolean }>('promotion_navigation'), enabled: on, staleTime: Infinity });
   const finmeetQ = useQuery({ ...viewQuery<{ member: boolean }>('finmeet_navigation'), enabled: on, staleTime: Infinity });
-  // 年终报告（0809）：开放期内、有自己那一份的，侧栏多一项。这里只问有没有，内容点进去、授权以后才取
+  // 年终报告（0808）：开放期内、有自己那一份的，侧栏多一项。这里只问有没有，内容点进去、授权以后才取
   const yearQ = useQuery({ ...viewQuery<{ year: number; open: boolean }>('year_report_entry'), enabled: on, staleTime: ME_FRESH, refetchOnWindowFocus: true });
   const yearReport = yearQ.data?.filter((x) => x.open).reduce((a, x) => Math.max(a, x.year), 0) || null;
   // 本人是否在已立项的课题或研究单元里（负责人或成员）：支出申请、备用金、资源申领的入口据此显示。待立项的不算

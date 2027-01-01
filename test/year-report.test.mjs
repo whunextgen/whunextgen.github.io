@@ -1,4 +1,4 @@
-// 0809 年终报告：本人授权、只有本人读得到、两个开关、导入。数据库是内存里的 PGlite（应用全部迁移），网页和 MCP 都走 Worker 的公开入口。只用虚构数据。
+// 0808 年终报告：本人授权、只有本人读得到、两个开关、导入。数据库是内存里的 PGlite（应用全部迁移），网页和 MCP 都走 Worker 的公开入口。只用虚构数据。
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; }, eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 for (const k of ['error', 'warn', 'info']) console[k] = () => {};
 
-const db = new PGlite(), FILE = 'supabase/migrations/0809_year_report.sql', sql = readFileSync(FILE, 'utf8');
+const db = new PGlite(), FILE = 'supabase/migrations/0808_year_report.sql', sql = readFileSync(FILE, 'utf8');
 for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8'));
 await db.exec(sql);   // 可重复执行
 ok(!/^\s*(begin|commit|rollback|end|start\s+transaction)\s*;|^\s*\\|concurrently/im.test(sql), '过得了上线前的检查');
