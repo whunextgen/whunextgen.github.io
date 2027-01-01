@@ -28,14 +28,14 @@ select public.year_report_import(pg_read_file('/路径/report.json')::jsonb);
 
 `{"name": "姓名", "joined": "2025-03-09", "day": 663, "lang": "zh", "screens": [], "mine": ["方向名"]}`
 
-`joined`、`day` 可以为空。`lang` 缺省是 `zh`；写 `en` 的，屏名和中心的部分用英文，中心的部分没有英文的用中文。`mine` 是本人参与的方向，在研究地图上标红，中文名、英文名都认。
+`joined`、`day` 可以为空。`joined_in` 写 `center` 的，封面写「你加入中心」，缺省写「你加入中心的飞书」。`lang` 缺省是 `zh`；写 `en` 的，屏名和中心的部分用英文，中心的部分没有英文的用中文。`mine` 是本人参与的方向，在研究地图上标红，中文名、英文名都认。
 
 `screens` 一屏一个，按顺序显示。没有内容的屏、数是 0 的一项不显示。
 
 | k | 屏名 | 其余的项 |
 |---|---|---|
 | `came`、`wrote`、`did` | 你来过、你写过、你还做过 | `items: [{"n": 数, "u": "单位", "t": "说明"}]`，可另有 `text`、`foot` |
-| `projects` | 你的项目 | `n`，`groups: [{"t": "小标题", "xs": ["一行"], "strong": true}]`，`foot` |
+| `projects` | 你的项目，写了 `title` 的用 `title` | `n`，可另有单位 `u`，`groups: [{"t": "小标题", "xs": ["一行"], "strong": true}]`，`foot` |
 | `question` | 你在想的问题，写了 `title` 的用 `title` | `big: ["大字一行"]`，`ps: ["一段"]` |
 | `dates` | 你的几个日子 | `rows: [["3 月 9 日", "做了什么"]]` |
 | `mates` | 和你一起做研究的人 | `names: ["姓名"]`，`text` |

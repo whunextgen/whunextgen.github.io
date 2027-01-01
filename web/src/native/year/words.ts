@@ -19,6 +19,7 @@ export const YEAR_EN: Record<string, string> = {
   '一封信': 'A letter',
   '{y} 年 {m} 月 {d} 日': '{mon} {d}, {y}',
   '{date}，你加入中心的飞书。': 'You joined the Center on Feishu on {date}.',
+  '{date}，你加入中心。': 'You joined the Center on {date}.',
   '到 {year} 年最后一天，是第 {n} 天。': 'The last day of {year} was day {n}.',
   '上滑，看看你的这一年': 'Swipe up to see your year',
 };

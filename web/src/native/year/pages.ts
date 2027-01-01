@@ -6,11 +6,11 @@ import { YEAR_EN } from './words';
 export interface Item { n: string | number; u?: string; t: string }
 export type Screen =
   | { k: 'came' | 'wrote' | 'did'; items?: Item[]; text?: string | null; foot?: string | null }
-  | { k: 'projects'; n: number | string; groups?: { t: string; xs?: string[]; strong?: boolean }[]; foot?: string | null }
+  | { k: 'projects'; title?: string | null; n: number | string; u?: string; groups?: { t: string; xs?: string[]; strong?: boolean }[]; foot?: string | null }
   | { k: 'question'; title?: string | null; big?: string[]; ps?: string[] }
   | { k: 'dates'; rows?: [string, string][] }
   | { k: 'mates'; names?: string[]; text?: string | null };
-export interface Mine { name?: string; lang?: 'zh' | 'en'; joined?: string | null; day?: number | null; screens?: Screen[]; mine?: string[] }
+export interface Mine { name?: string; lang?: 'zh' | 'en'; joined?: string | null; joined_in?: 'feishu' | 'center'; day?: number | null; screens?: Screen[]; mine?: string[] }
 export interface MapData { title?: string[]; groups?: { t: string; q?: string; xs?: [string, number][] }[]; next?: string[] }
 interface CenterPart { items?: Item[]; map?: MapData }
 export type CenterData = CenterPart & { en?: CenterPart };
@@ -24,9 +24,9 @@ export interface ReportRow { year: number; name: string; data: Mine; center: Cen
 export interface AdminRow { year: number; opened_at: string | null; closes_on: string | null; has_letter: boolean; letter_ready: boolean; reports: number; agreed: number }
 
 export type PageData =
-  | { kind: 'cover'; year: number; name: string; joined: string | null; day: number | null }
+  | { kind: 'cover'; year: number; name: string; joined: string | null; feishu: boolean; day: number | null }
   | { kind: 'items'; items: Item[]; text?: string | null }
-  | { kind: 'projects'; n: string; groups: { t: string; xs: string[]; strong: boolean }[] }
+  | { kind: 'projects'; n: string; u?: string; groups: { t: string; xs: string[]; strong: boolean }[] }
   | { kind: 'question'; big: string[]; ps: string[] }
   | { kind: 'dates'; rows: [string, string][] }
   | { kind: 'mates'; names: string[] }
@@ -47,7 +47,7 @@ const TITLE = { came: '你来过', wrote: '你写过', did: '你还做过', proj
 function page(s: Screen): (PageData & { foot?: string | null }) | null {
   switch (s.k) {
     case 'came': case 'wrote': case 'did': { const xs = items(s.items); return xs.length || some(s.text) ? { kind: 'items', items: xs, text: s.text, foot: s.foot } : null; }
-    case 'projects': return zero(s.n) ? null : { kind: 'projects', n: String(s.n), groups: (s.groups ?? []).map((g) => ({ t: g.t, xs: g.xs ?? [], strong: !!g.strong })), foot: s.foot };
+    case 'projects': return zero(s.n) ? null : { kind: 'projects', n: String(s.n), u: s.u, groups: (s.groups ?? []).map((g) => ({ t: g.t, xs: g.xs ?? [], strong: !!g.strong })), foot: s.foot };
     case 'question': { const big = (s.big ?? []).filter(some), ps = (s.ps ?? []).filter(some); return big.length || ps.length ? { kind: 'question', big, ps } : null; }
     case 'dates': return s.rows?.length ? { kind: 'dates', rows: s.rows } : null;
     case 'mates': return s.names?.length ? { kind: 'mates', names: s.names, foot: s.text } : null;
@@ -57,8 +57,8 @@ function page(s: Screen): (PageData & { foot?: string | null }) | null {
 
 export function yearPages(r: ReportRow): YearPage[] {
   const d = r.data, en = d.lang === 'en', w = (k: string) => word(en, k);
-  const out: YearPage[] = [{ key: 'cover', title: w('年终报告'), kind: 'cover', year: r.year, name: d.name || r.name, joined: d.joined ?? null, day: d.day ?? null }];
-  (d.screens ?? []).forEach((s, i) => { const p = page(s); if (p) out.push({ ...p, key: `${s.k}-${i}`, title: (s.k === 'question' && s.title) || w(TITLE[s.k]) }); });
+  const out: YearPage[] = [{ key: 'cover', title: w('年终报告'), kind: 'cover', year: r.year, name: d.name || r.name, joined: d.joined ?? null, feishu: d.joined_in !== 'center', day: d.day ?? null }];
+  (d.screens ?? []).forEach((s, i) => { const p = page(s); if (p) out.push({ ...p, key: `${s.k}-${i}`, title: ((s.k === 'question' || s.k === 'projects') && s.title) || w(TITLE[s.k]) }); });
 
   const c = r.center ?? {}, all = items((en && c.en?.items) || c.items);
   if (all.length) out.push({ key: 'center', title: w('同一年里的中心'), kind: 'items', items: all });

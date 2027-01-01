@@ -27,14 +27,14 @@ export function YearScreen({ p, en }: { p: YearPage; en: boolean }) {
       <p className="zz-song mt-4 text-large font-bold">{w('年终报告')}</p>
       <p className="mt-2 text-body text-muted-foreground">{p.name}</p>
       {(p.joined || p.day) && <p className="mt-8 text-body leading-loose">
-        {p.joined && <span className="block">{fill(w('{date}，你加入中心的飞书。'), { date: longDate(en, p.joined) })}</span>}
+        {p.joined && <span className="block">{fill(w(p.feishu ? '{date}，你加入中心的飞书。' : '{date}，你加入中心。'), { date: longDate(en, p.joined) })}</span>}
         {!!p.day && <span className="block">{fill(w('到 {year} 年最后一天，是第 {n} 天。'), { year: p.year, n: <b className="font-semibold text-brand tabular-nums">{p.day}</b> })}</span>}</p>}
       <p className="mt-auto pt-8 text-center text-sub text-muted-foreground">{w('上滑，看看你的这一年')}</p>
     </div>;
     case 'items': return <div className="space-y-8 pt-4">
       {p.items.map((x, i) => <div key={i}><Big n={x.n} u={x.u} /><p className="mt-2 text-body">{x.t}</p></div>)}
       {p.text && <p className="text-body leading-loose">{p.text}</p>}</div>;
-    case 'projects': return <div className="pt-4"><Big n={p.n} u={w('个')} />
+    case 'projects': return <div className="pt-4"><Big n={p.n} u={p.u || w('个')} />
       {p.groups.map((g, i) => <section key={i} className="mt-6"><h3 className="text-sub text-muted-foreground">{g.t}</h3>
         {g.xs.length > 0 && <ul className={cn('mt-1 text-body', g.strong && 'font-semibold')}>{g.xs.map((x, j) => <li key={j} className="py-1 break-words">{x}</li>)}</ul>}</section>)}</div>;
     case 'question': return <div className="pt-12">
@@ -130,11 +130,11 @@ export function YearConsent({ preview, busy, error, onAgree, onLater }: { previe
   return <Page className="max-w-[560px]">
     <Card className="p-6">
       {preview && <div className="mb-3"><Tag>{t('预览')}</Tag></div>}
-      <p className="text-body">{t('这份报告写的是你这一年。要你同意，才会打开。')}</p>
+      <p className="text-body">{t('这份报告写的是你这一年，由中心事先整理好。你同意后才会打开。')}</p>
       <h3 className="mt-6 text-body font-semibold">{t('会用到你的这些记录')}</h3>
       <ul className="mt-2 list-disc space-y-1 pl-6 text-body marker:text-label-3">{USES.map((x) => <li key={x}>{x}</li>)}</ul>
       <p className="mt-3 text-sub text-muted-foreground">{t('只用数量和登记内容，不读聊天和文档正文。')}</p>
-      <p className="mt-6 text-body">{t('只有你本人看得到，中心负责人、人事和财务都看不到。授权可以随时撤回，撤回后马上看不到，想看时可以再授权。')}</p>
+      <p className="mt-6 text-body">{t('整理时，中心负责人核对过内容。上线以后，正则里只有你本人能打开它。授权可以随时撤回，撤回后就打不开了，想看时可以再授权。')}</p>
       {error && <Note tone="bad" className="mt-4">{error}</Note>}
       <div className="mt-6 flex flex-wrap gap-3"><Button kind="primary" disabled={busy} onClick={onAgree}>{busy ? t('处理中…') : t('授权并查看')}</Button><Button onClick={onLater}>{t('暂不')}</Button></div>
     </Card></Page>;

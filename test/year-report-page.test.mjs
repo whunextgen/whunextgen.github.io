@@ -56,9 +56,14 @@ eq([longDate(false, '2025-03-09'), longDate(true, '2025-12-01')], ['2025 年 3 �
 // 英文的固定字和界面词典一致（「个」别处也用，词典里是 units）
 const dict = readFileSync('web/src/i18n-en.ts', 'utf8'); for (const [k, v] of Object.entries(YEAR_EN)) if (k !== '个') has(dict, `${JSON.stringify(k)}: ${JSON.stringify(v)}`);
 
+// 封面写加入的是中心还是中心的飞书；项目一屏可以换屏名和单位
+{ const mk = (data) => yearPages({ year: 2026, name: '虚构', data, center: {}, letter: null, letter_ready: false, open: true }), see = (p) => text(h(YearScreen, { p, en: false }));
+  has(see(mk({ joined: '2026-03-01' })[0]), '你加入中心的飞书。'); const c = see(mk({ joined: '2026-03-01', joined_in: 'center' })[0]); has(c, '你加入中心。'); no(c, '飞书');
+  const u = mk({ screens: [{ k: 'projects', title: '你的研究单元', n: 2, u: '项' }] })[1]; has(u.title, '你的研究单元'); has(see(u), '2', '项'); }
+
 // ---------- 授权 ----------
 const C = text(h(YearConsent, { onAgree() {}, onLater() {} }));
-has(C, '讲座和研讨会的签到', '飞书会议的场数和时长', '新建飞书文档的篇数', '论文提交和阶段稿', '项目与成果登记', '两周计划', '投稿登记', '只用数量和登记内容，不读聊天和文档正文', '只有你本人看得到', '随时撤回', '授权并查看', '暂不'); no(html(h(YearConsent, { onAgree() {}, onLater() {} })), 'checkbox');
+has(C, '讲座和研讨会的签到', '飞书会议的场数和时长', '新建飞书文档的篇数', '论文提交和阶段稿', '项目与成果登记', '两周计划', '投稿登记', '只用数量和登记内容，不读聊天和文档正文', '由中心事先整理好', '中心负责人核对过内容', '只有你本人能打开它', '随时撤回', '授权并查看', '暂不'); no(html(h(YearConsent, { onAgree() {}, onLater() {} })), 'checkbox');
 globalThis.FIX = { year_report_entry: [{ year: 2026, open: true, agreed: false }], year_report: [row(full)] };
 const P = text(h(NativeYearReport, { year: null })); has(P, '授权并查看'); no(P, '虚构成员');
 globalThis.FIX = {}; has(text(h(NativeYearReport, { year: null })), '现在没有可以看的年终报告');
