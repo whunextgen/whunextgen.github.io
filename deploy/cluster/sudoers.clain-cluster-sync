@@ -1,0 +1,3 @@
+# 放到 /etc/sudoers.d/clain-cluster-sync，归 root，权限 440。只放行这一个脚本
+Defaults!/usr/local/sbin/clain-cluster-adduser !requiretty, env_reset
+clainsync ALL=(root) NOPASSWD: /usr/local/sbin/clain-cluster-adduser

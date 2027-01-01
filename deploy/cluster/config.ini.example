@@ -1,0 +1,29 @@
+# 放到 /etc/clain-cluster-sync/config.ini，归 root、组 clainsync、权限 640。这里不写任何密钥
+[sync]
+portal_url = https://正则的公网域名
+token_file = /etc/clain-cluster-sync/token
+
+# 第二把锁：no 时只读集群，正则切到「开」也不改
+local_enable_write = no
+
+# 归正则管的那个 Slurm 账户；不止一个集群时再写 cluster
+account = clain
+cluster =
+
+# 在这个账户里、但不归正则管的用户，空格隔开。root 和 clainsync 一直受保护，不用写
+protect_users =
+
+# 默认 QOS 是 no_gpu、normal、空或 unit_* 的才会改；另有可以覆盖的写在这里
+idle_qos =
+
+# 集群管理员登记的邮箱，一行「用户名 邮箱」，归 root、别人不能写。正则拿它把集群用户对到成员本人；不填就不报邮箱，由本人登记、人工核对
+emails_file =
+
+# 节点的 Gres 没写卡型时用这个
+gpu_model =
+
+# 各步隔多少分钟；额度和名单每一轮都核对
+nodes_minutes = 60
+users_minutes = 5
+usage_minutes = 5
+shadow_minutes = 5

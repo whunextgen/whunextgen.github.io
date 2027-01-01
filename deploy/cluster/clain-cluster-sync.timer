@@ -1,0 +1,10 @@
+[Unit]
+Description=每分钟跑一轮 CLAIN GPU 集群同步
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*-*-* *:*:20
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,212 @@
+#!/usr/bin/python3 -I
+"""建一个集群账号：建 Linux 用户（口令锁住）并写入本人的 SSH 公钥。以 root 运行，由 clainsync 经 sudo 调用。
+
+用法：clain-cluster-adduser <用户名>，公钥从标准输入给，一行，只要「类型 密钥」两段。
+可以重复执行：上次建好了、只是没来得及报回的，再跑一次返回 0。已有的账号绝不改动。
+退回码：0 办成；10 用户名已被别的账号占用；11 用户名或公钥不合规；1 其他。
+"""
+import base64
+import binascii
+import fcntl
+import grp
+import hashlib
+import os
+import pwd
+import re
+import stat
+import subprocess
+import sys
+
+HOME = '/home'
+MARKS = '/var/lib/clain-cluster-adduser'      # 正在建的账号，只有 root 能写；建完就删
+USERADD = '/usr/sbin/useradd'
+MIN_UID = 1000
+TMP = '.authorized_keys.clain'
+USER = re.compile(r'[a-z_][a-z0-9_.-]{0,31}')
+TYPES = ('ssh-ed25519', 'ssh-rsa', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521',
+         'sk-ssh-ed25519@openssh.com', 'sk-ecdsa-sha2-nistp256@openssh.com')
+RESERVED = frozenset('root admin administrator slurm munge daemon nobody nogroup bin sys sync games man lp mail news uucp proxy www-data backup list irc '
+                     'gnats ubuntu sshd sudo adm wheel docker postgres mysql clainsync clain systemd-network systemd-resolve messagebus syslog'.split())
+DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+class Refuse(Exception):
+    def __init__(self, code, text):
+        super().__init__(text)
+        self.code = code
+
+
+def check_key(raw: bytes) -> str:
+    try:
+        text = raw.decode('ascii')
+    except UnicodeDecodeError:
+        raise Refuse(11, '公钥格式不对') from None
+    parts = text.rstrip('\n').split(' ')
+    if len(raw) > 4096 or re.search(r'[^\x20-\x7e]', text.rstrip('\n')) or len(parts) != 2 or parts[0] not in TYPES:
+        raise Refuse(11, '公钥格式不对')
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+    except (binascii.Error, ValueError):
+        raise Refuse(11, '公钥格式不对') from None
+    kind = parts[0].encode()
+    # 密钥里自己写着类型，要和前面那一段一致
+    if len(blob) < 32 or blob[:4] != len(kind).to_bytes(4, 'big') or blob[4:4 + len(kind)] != kind:
+        raise Refuse(11, '公钥格式不对')
+    return f'{parts[0]} {parts[1]}'
+
+
+def account(name):
+    try:
+        return pwd.getpwnam(name)
+    except KeyError:
+        return None
+
+
+def group(name):
+    try:
+        return grp.getgrnam(name)
+    except KeyError:
+        return None
+
+
+def open_home(pw):
+    """打开家目录和 .ssh 都不跟符号链接，并核对归属"""
+    if pw.pw_dir != f'{HOME}/{pw.pw_name}':
+        raise Refuse(10, '家目录不在默认位置')
+    fd = os.open(pw.pw_dir, DIR)
+    if os.fstat(fd).st_uid != pw.pw_uid:
+        os.close(fd)
+        raise Refuse(10, '家目录不归这个用户')
+    return fd
+
+
+def has_key(pw, key) -> bool:
+    fds = []
+    try:
+        fds.append(open_home(pw))
+        fds.append(os.open('.ssh', DIR, dir_fd=fds[-1]))
+        fds.append(os.open('authorized_keys', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=fds[-1]))
+        st = os.fstat(fds[-1])
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+            return False
+        lines = os.read(fds[-1], 65536).decode('utf-8', 'replace').splitlines()
+        return any(' '.join(x.split()[:2]) == key for x in lines)
+    except OSError:
+        return False
+    finally:
+        for fd in reversed(fds):
+            os.close(fd)
+
+
+def write_key(pw, key):
+    home = open_home(pw)
+    try:
+        try:
+            os.mkdir('.ssh', 0o700, dir_fd=home)
+        except FileExistsError:
+            pass                                   # 模板目录里带的
+        ssh = os.open('.ssh', DIR, dir_fd=home)
+        try:
+            if os.fstat(ssh).st_uid not in (os.geteuid(), pw.pw_uid):
+                raise Refuse(1, '.ssh 的归属不对')
+            try:
+                os.lstat('authorized_keys', dir_fd=ssh)
+                raise Refuse(1, '新账号里已有 authorized_keys')
+            except FileNotFoundError:
+                pass
+            try:
+                os.unlink(TMP, dir_fd=ssh)         # 上次写到一半断掉的
+            except FileNotFoundError:
+                pass
+            fd = os.open(TMP, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=ssh)
+            try:
+                os.write(fd, (key + '\n').encode())
+                os.fchmod(fd, 0o600)
+                os.fchown(fd, pw.pw_uid, pw.pw_gid)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.rename(TMP, 'authorized_keys', src_dir_fd=ssh, dst_dir_fd=ssh)
+            os.fchmod(ssh, 0o700)
+            os.fchown(ssh, pw.pw_uid, pw.pw_gid)
+        finally:
+            os.close(ssh)
+    finally:
+        os.close(home)
+
+
+def read_mark(path):
+    try:
+        with open(path, encoding='ascii') as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return None
+
+
+def run(name: str, raw: bytes) -> str:
+    if not USER.fullmatch(name) or name in RESERVED:
+        raise Refuse(11, '用户名不合规或是系统保留的')
+    key = check_key(raw)
+    os.makedirs(MARKS, mode=0o700, exist_ok=True)
+    lock = os.open(f'{MARKS}/.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return build(name, key)
+    finally:
+        os.close(lock)
+
+
+def build(name: str, key: str) -> str:
+    mark, digest = f'{MARKS}/{name}', hashlib.sha256(key.encode()).hexdigest()
+    pw = account(name)
+    if pw and (pw.pw_uid < MIN_UID or pw.pw_uid == 65534):
+        raise Refuse(11, '这是系统用户')
+    if pw and has_key(pw, key):
+        if read_mark(mark):
+            os.unlink(mark)
+        return '已经有了，公钥一致'
+    if pw and read_mark(mark) != digest:
+        raise Refuse(10, '用户名已被占用，不是这把公钥')
+    if not pw:
+        if group(name):
+            raise Refuse(11, '已有同名的用户组')
+        if os.path.lexists(f'{HOME}/{name}'):
+            raise Refuse(10, '已有同名的家目录')
+        tmp = os.open(mark, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        os.write(tmp, digest.encode())
+        os.fsync(tmp)
+        os.close(tmp)
+        # 不给口令：新账号的口令就是锁住的，只能用公钥登录
+        p = subprocess.run([USERADD, '-m', '-s', '/bin/bash', '--', name], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}, check=False)
+        pw = account(name)
+        if p.returncode != 0 or not pw:
+            raise Refuse(1, 'useradd 没有办成：' + (p.stderr.strip().splitlines() or [''])[-1][:160])
+        if pw.pw_uid < MIN_UID:
+            raise Refuse(1, '新账号的编号不对')
+    write_key(pw, key)
+    os.unlink(mark)
+    return '建好了'
+
+
+def main(argv) -> int:
+    if os.geteuid() != 0:
+        print('要以 root 运行', file=sys.stderr)
+        return 1
+    if len(argv) != 2:
+        print('用法：clain-cluster-adduser <用户名>，公钥从标准输入给', file=sys.stderr)
+        return 11
+    os.umask(0o022)
+    try:
+        print(run(argv[1], sys.stdin.buffer.read(4097)))
+        return 0
+    except Refuse as e:
+        print(e, file=sys.stderr)
+        return e.code
+    except OSError as e:
+        print(f'没有办成：{e.strerror}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
