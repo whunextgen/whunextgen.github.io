@@ -5,7 +5,7 @@ import { t } from './i18n';
 // 起名一项一个词，用平时说的词；名字里不出现「与」「管理」。人事一组只有名单、招聘两项（12-23）。
 export type Page = [string, string];
 export interface NavGroup { key: 'mine' | 'research' | 'finance' | 'center' | 'hr' | 'system'; label: string; home: string; title: string; note: string; pages: Page[]; more: Page[] }
-export interface NavMe { role?: string; perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean }
+export interface NavMe { role?: string; perms?: string[]; scoped?: string[]; has_salary?: boolean; can_notice?: boolean; finmeet?: boolean; year_report?: number | null }
 export interface HrNav { manage: boolean; recruit: boolean; calendar: boolean; onboarding: boolean; personnel: boolean; exits: boolean }
 
 const has = (me: NavMe, ...codes: string[]) => codes.some((c) => me.perms?.includes(c));
@@ -79,7 +79,7 @@ export function navGroups(me: NavMe, inTopic: boolean, hrNav: HrNav): NavGroup[]
 export function navSide(me: NavMe, inTopic: boolean): Page[] {
   const s = navSees(me, inTopic);
   // 本人的档案（资料、入职、考核、离开）人人有；设置：边栏上没有的人也能从旧链接进「历史数据」「投票结果」两栏
-  return keep(['/people/me', t('我的档案')],
+  return keep(['/people/me', t('我的档案')], !!me.year_report && ['/year-report', yearName(me.year_report)],
     !(s.seesAdmin || s.seesCards || s.seesLegacy || s.seesHrSet) && ['/admin', t('设置')]);
 }
 
@@ -184,7 +184,7 @@ const ITEM_TABS: Record<Item, [key: string, label: string, old: string, sees: (s
   // 轮转（0323）：助理的议题计时与按期完成率。栏只列给中心负责人和有人员维护权限的人；助理从首页的议题进，只看到自己
   tasks: [['', t('任务'), 'tasks', () => true], ['notice', t('群通知记录'), 'group-notice', (s) => s.canNotice], ['rotation', t('轮转'), 'rotation', (s) => s.seesAdmin || s.seesThesis], ['main', t('主线'), 'main', () => true], ['meet', t('面谈'), 'meet', () => true]],
   // 规则参数（0403）：人人可看，有 rule.param 的人能改
-  admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true], ['recruit', t('招聘'), 'recruit', (s) => s.seesCands], ['people', t('人员'), 'people', (s) => s.seesHrSet], ['audit', t('审计'), 'audit', (s) => s.seesAudit]],
+  admin: [['', t('权限'), 'admin', (s) => s.seesAdmin], ['rules', t('采购与报销要求'), 'rules', (s) => s.seesCards], ['history', t('历史数据'), 'history', () => true], ['polls', t('投票结果'), 'palette', () => true], ['params', t('规则参数'), 'params', () => true], ['recruit', t('招聘'), 'recruit', (s) => s.seesCands], ['people', t('人员'), 'people', (s) => s.seesHrSet], ['audit', t('审计'), 'audit', (s) => s.seesAudit], ['year', t('年终报告'), 'admin', (s) => s.director]],
   // 版本（0401）：正则每次上线的记录与更新说明
   feedback: [['', t('反馈'), 'feedback', () => true], ['routes', t('轮转'), 'routes', () => true], ['releases', t('版本'), 'releases', () => true]],
 };
@@ -233,8 +233,9 @@ export function feedbackPage(hash: string): string {
 // 一套数据、同一批地址，两份侧栏：科研（人人有）和后台（有岗位的人）。总览只在后台，每个板块各一个。
 // 起名一项一个词，不用「X与Y」「管理」。上面的 navGroups（六组、路由许可）照旧：侧栏只是摆法，地址和权限不变。
 // own：除 href 以外，打开时也算在这一项上的页；从搜索（⌘K）和各页里的链接进。
+export const yearName = (year: number) => t('{0}年终报告', { 0: year });
 export type Side = 'front' | 'back';
-export type SideKey = 'home' | 'agent' | 'research' | 'meet' | 'docs' | 'overview' | 'decide' | 'people' | 'finance' | 'settings';
+export type SideKey = 'home' | 'agent' | 'research' | 'meet' | 'docs' | 'overview' | 'decide' | 'people' | 'finance' | 'settings' | 'year';
 export interface SideChild { href: string; label: string; own: string[] }
 export interface SideItem { key: SideKey; label: string; href: string; own: string[]; children: SideChild[] }
 
@@ -250,6 +251,8 @@ export function sideNav(me: NavMe): SideItem[] {
       children: kids(kid(true, '/iterate', t('迭代')), kid(true, '/research/apply', t('立项'), '/apply')) },
     { key: 'meet', label: t('会议'), href: '/meetings', own: [], children: me.finmeet ? kids(kid(true, '/meetings', t('全部')), kid(true, '/finmeet', t('财务人事'))) : [] },
     { key: 'docs', label: t('单据'), href: '/requests', own: ['/track'], children: [] },
+    // 年终报告（0809）：只在开放期内、给有自己那一份的人，过期自动没有。一次性的例外，不是常设的一项
+    ...(me.year_report ? [{ key: 'year' as const, label: yearName(me.year_report), href: '/year-report', own: [], children: [] }] : []),
   ];
 }
 
