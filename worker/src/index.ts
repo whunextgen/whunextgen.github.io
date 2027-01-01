@@ -87,8 +87,10 @@ export const VIEWS = new Set(['status_change', 'person_now', 'person_span', 'peo
   'sync_heartbeat', 'cluster_close', 'expense_draft', 'resource_waiting',
   // 研究单元的 key 自动对账（0807）：平台连接、方式、最近一次的结果、对不上的单元
   'api_sync',
-  // GPU 集群的自动同步（0808）：方式、最近一次的结果、准备做和已做的改动、等人同意的开通申请
+  // GPU 集群的自动同步（0809）：方式、最近一次的结果、准备做和已做的改动、等人同意的开通申请
   'cluster_sync',
+  // 年终报告（0808）：有没有、本人的内容（授权以后才有）、中心负责人管开关用的总数
+  'year_report_entry', 'year_report', 'year_report_admin',
   // 联动修补 c 线（0370–0375）
   'aldine_op', 'aldine_people', 'aldine_manual', 'aldine_watch',
   // 会议线（0382–0383）
@@ -566,6 +568,11 @@ export const RPC: Record<string, [string, string][]> = {
   set_cluster_auto_open: [['on', 'boolean']],
   approve_cluster_request: [['id', 'uuid']],
   bind_unit_key: [['project', 'uuid'], ['key_id', 'text']],
+  // 年终报告（0808）：授权、撤回只有本人，两个开关只有中心负责人，都只在网页上，库里核对
+  agree_year_report: [['year', 'int'], ['person_id', 'uuid']],
+  withdraw_year_report: [['year', 'int'], ['person_id', 'uuid']],
+  set_year_report_open: [['year', 'int'], ['open', 'boolean'], ['closes_on', 'date']],
+  set_year_letter_ready: [['year', 'int'], ['ready', 'boolean']],
   sync_heartbeat: [['name', 'text'], ['note', 'text']],
   // 对账机器人回写平台余额（0592）：接口资源的服务商账户余额和日期，不再手工填
   report_resource_balance: [['resource', 'uuid'], ['balance', 'numeric'], ['on', 'date']],
@@ -4594,7 +4601,7 @@ export async function tokenFileRoutes(req: Request, url: URL, d: FileDeps, who: 
   return res;
 }
 
-// ---------- GPU 集群的同步程序（0808）：取单、报回 ----------
+// ---------- GPU 集群的同步程序（0809）：取单、报回 ----------
 // 只认 cluster 范围的令牌；会话、别的令牌都不行。业务规则和核对都在库里（cluster_sync_take、cluster_sync_report）
 export const CLUSTER_BODY_MAX = 2 * 1024 * 1024;
 export async function clusterRoute(req: Request, path: string, run0: Run): Promise<Response> {

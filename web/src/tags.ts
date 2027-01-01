@@ -5,7 +5,7 @@
 // 会议现场的视图：签到、质疑、发言、表决都在这里写，开会时写得最频繁
 const MEETING_VIEWS = /^(meeting_(deck|pitch|sync|transcript)|pitch_|speak_order|query|query_draft|query_join_ask|challenge_mine|praise_mine|attend_)/;
 // 经费的视图：经费卡、项目、支出、预算、工资、学校科目
-const FINANCE_VIEWS = /^(card|card_|cell|node|cap|cap_request|rule|ruling|rule_lookup|fund_|request|request_|expense_|subject|budget_|salary_|pay_|payroll_|staff|settle|settlement|labor_|school_|line_|tier_|petty_cash|emergency|legacy_|template|template_cap|year_|category_subject|reimb_ask|procurement_event|special_|module_topic|project_budget|project_cap|fixed_change|budget_change_open|api_recharge|finmeet)/;
+const FINANCE_VIEWS = /^(card|card_|cell|node|cap|cap_request|rule|ruling|rule_lookup|fund_|request|request_|expense_|subject|budget_|salary_|pay_|payroll_|staff|settle|settlement|labor_|school_|line_|tier_|petty_cash|emergency|legacy_|template|template_cap|year_(?!report)|category_subject|reimb_ask|procurement_event|special_|module_topic|project_budget|project_cap|fixed_change|budget_change_open|api_recharge|finmeet)/;
 
 export type Domain = 'hr' | 'finance' | 'meeting' | 'other';
 export function viewDomain(v: string): Domain {

@@ -79,14 +79,14 @@ export function movedRoute(route: string): string | null {
 }
 
 // 外壳和各页共用的登录信息与导航（由 app/Shell.tsx 算好传下来）
-export interface ShellState { me: Me; inTopic: boolean; hrNav: HrNav; canNotice: boolean; finmeet: boolean; liveKind: string | null; side?: Side }   // side：现在在科研还是后台（1.20.35）
+export interface ShellState { me: Me; inTopic: boolean; hrNav: HrNav; canNotice: boolean; finmeet: boolean; yearReport?: number | null; liveKind: string | null; side?: Side }   // side：现在在科研还是后台（1.20.35）
 type Page = [string, string];
 
 // 由地址算出：边栏高亮哪一项、所在的组、页名、纵览页。外壳和选页共用
 export function routeInfo(route: string, s: ShellState) {
   const { me, inTopic, hrNav, liveKind } = s;
   // 边栏六组和各页的可见性见 nav.ts
-  const navMe = { ...me, can_notice: s.canNotice, finmeet: s.finmeet };
+  const navMe = { ...me, can_notice: s.canNotice, finmeet: s.finmeet, year_report: s.yearReport };
   const { seesCards, canUse } = navSees(navMe, inTopic);
   const groups = navGroups(navMe, inTopic, hrNav);
   const side = navSide(navMe, inTopic);

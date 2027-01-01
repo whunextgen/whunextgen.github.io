@@ -1,4 +1,4 @@
-// 0808：GPU 集群的自动同步。数据库是内存里的 PGlite（应用全部迁移），走 Worker 的公开入口；同步程序由这里假扮，不连任何集群。只用虚构数据。
+// 0809：GPU 集群的自动同步。数据库是内存里的 PGlite（应用全部迁移），走 Worker 的公开入口；同步程序由这里假扮，不连任何集群。只用虚构数据。
 // 程序本身的测试在 deploy/cluster/test_cluster_sync.py
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -12,7 +12,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; }, eq = (a, b, m) => { assert.deepE
 
 const db = new PGlite(), files = readdirSync('supabase/migrations').sort(), sql = (f) => readFileSync(`supabase/migrations/${f}`, 'utf8');
 for (const f of files) await db.exec(sql(f));
-await db.exec(sql('0808_cluster_sync.sql')); n++;   // 可重复执行
+await db.exec(sql('0809_cluster_sync.sql')); n++;   // 可重复执行
 const wire = await serveWire(db);
 const q = (s, p = []) => wire.admin(async (d) => (await d.query(s, p)).rows), one = async (s, p) => (await q(s, p))[0];
 const env = { PG_POOL_URL: wire.url, PG_POOL_MAX: '4', SESSION_SECRET: SECRET, VAULT_KEY: 'fake', FEISHU_APP_ID: '', FEISHU_APP_SECRET: '' };

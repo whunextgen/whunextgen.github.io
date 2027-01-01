@@ -304,6 +304,10 @@ html[data-text="4"] { font-size: 19px; }
 /* 投屏时翻页按钮也放大（1.20.35）：字不小于 20 */
 @media (min-width: 1600px) { [data-deck-bar] button { height: 3rem; font-size: 1.5rem; } }
 :fullscreen [data-deck-bar] button { height: 3rem; font-size: max(1.25rem, 1.25vw); }
+/* 年终报告（native/year）：一屏只有几行字，同样的五档放大一号，手机、电脑一样；封面上的年份再大。数字、标题、信用宋体 */
+[data-year] { --zz-small: .8125rem; --zz-sub: .9375rem; --zz-body: 1.0625rem; --zz-title: 1.25rem; --zz-large: 1.75rem; --zz-stage: 3.5rem; font-size: var(--zz-body); }
+[data-year-cover] { --zz-stage: 6.5rem; }
+.zz-song { font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif; }
 /* 从链接跳到一条记录时，那一条亮一下（base.ts 的 toAnchor） */
 .anchor-hit { animation: anchor-hit 2.2s ease-out; border-radius: 8px; }
 @keyframes anchor-hit { 0% { box-shadow: 0 0 0 3px var(--brand); background-color: color-mix(in srgb, var(--brand) 8%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; background-color: transparent; } }

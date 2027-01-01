@@ -7,7 +7,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { ApiError, markPresence, queryClient, viewKey, viewQuery, type Me, type Project, type ProjectTag } from '../api';
 import { today } from '../base';
 import { routeInfo, useMoved, type ShellState } from '../main';
-import { backNav, landing, menuPages, searchPages, sideNav, sideOf, sideOwner, type HrNav, type Side } from '../nav';
+import { backNav, landing, menuPages, searchPages, sideNav, sideOf, sideOwner, yearName, type HrNav, type Page, type Side } from '../nav';
 import { applySitePalette } from '../palettes';
 import { PaletteTrialBar } from '../pages/Palette';
 import { FeedbackHost } from '../feedback';
@@ -123,6 +123,9 @@ export function Shell({ children }: { children: ReactNode }) {
   // 群通知记录一栏按 can_notice 显示（#225-3）；财务人事会议（0324）只有参会人边栏上有这一项。只随登录身份变
   const noticeQ = useQuery({ ...viewQuery<{ can_notice: boolean }>('promotion_navigation'), enabled: on, staleTime: Infinity });
   const finmeetQ = useQuery({ ...viewQuery<{ member: boolean }>('finmeet_navigation'), enabled: on, staleTime: Infinity });
+  // 年终报告（0808）：开放期内、有自己那一份的，侧栏多一项。这里只问有没有，内容点进去、授权以后才取
+  const yearQ = useQuery({ ...viewQuery<{ year: number; open: boolean }>('year_report_entry'), enabled: on, staleTime: ME_FRESH, refetchOnWindowFocus: true });
+  const yearReport = yearQ.data?.filter((x) => x.open).reduce((a, x) => Math.max(a, x.year), 0) || null;
   // 本人是否在已立项的课题或研究单元里（负责人或成员）：支出申请、备用金、资源申领的入口据此显示。待立项的不算
   const projQ = useQuery({ ...viewQuery<Project>('project'), enabled: on });
   const tagQ = useQuery({ ...viewQuery<ProjectTag>('project_tag'), enabled: on });
@@ -178,8 +181,8 @@ export function Shell({ children }: { children: ReactNode }) {
     return <Login reason={waiting ? t('账号尚未启用：没有对应的人员档案，或者账号已停用。已通知人事岗，确认后即可登录。') : e && e.status !== 401 ? e.message : undefined} />;
   }
 
-  const shell: ShellState = { me, inTopic, hrNav: hrQ.data?.[0] ?? NO_HR, canNotice: !!noticeQ.data?.[0]?.can_notice, finmeet: !!finmeetQ.data?.[0]?.member, liveKind };
-  const navMe = { ...me, can_notice: shell.canNotice, finmeet: shell.finmeet }, front = sideNav(navMe), back = backNav(navMe, inTopic);
+  const shell: ShellState = { me, inTopic, hrNav: hrQ.data?.[0] ?? NO_HR, canNotice: !!noticeQ.data?.[0]?.can_notice, finmeet: !!finmeetQ.data?.[0]?.member, yearReport, liveKind };
+  const navMe = { ...me, can_notice: shell.canNotice, finmeet: shell.finmeet, year_report: yearReport }, front = sideNav(navMe), back = backNav(navMe, inTopic);
   shell.side = sideOf(routeInfo(route, shell).nav, front, back, readSide());
   shellNow.current = shell;
   return <ShellCtx.Provider value={shell}><Frame shell={shell} route={route} pageKey={pageKey} siteName={siteName} projects={projQ.data} tags={tagQ.data}>{children}</Frame></ShellCtx.Provider>;
@@ -205,14 +208,15 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
   const info = routeInfo(route, shell);
   const { title: pageTitle, current, nav, navMe, topicR, unitR } = info, side = shell.side ?? 'front';
   const mine = useMemo(() => mineItems(me.id, projects, tags), [me.id, projects, tags]);
-  const [front, back] = useMemo(() => [sideNav(navMe), backNav(navMe, inTopic)], [navMe.perms, navMe.scoped, navMe.can_notice, navMe.finmeet, inTopic]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [front, back] = useMemo(() => [sideNav(navMe), backNav(navMe, inTopic)], [navMe.perms, navMe.scoped, navMe.can_notice, navMe.finmeet, navMe.year_report, inTopic]);   // eslint-disable-line react-hooks/exhaustive-deps
   const items = side === 'back' ? back : front, owner = sideOwner(nav, items);
   useEffect(() => { if (back.length) saveSide(side); }, [side, back.length]);
   const flip = (to: Side) => go(to === 'back' ? landing(navMe, back) : '/');
   // 「决定」上的数：等本人决定和等本人核对的件数，只在后台、只有这一项有数
   const decQ = useQuery({ ...viewQuery<{ status: string; can_decide: boolean; can_check: boolean }>('center_decision'), enabled: side === 'back' && back.some((x) => x.key === 'decide') });
   const wait = (decQ.data ?? []).filter((d) => d.can_check || (d.can_decide && d.status === 'open')).length;
-  const menu = menuPages(navMe);
+  // 手机上没有侧栏，年终报告放在头像菜单里
+  const menu: Page[] = [...(mobile && navMe.year_report ? [['/year-report', yearName(navMe.year_report)] as Page] : []), ...menuPages(navMe)];
   const search = useMemo(() => {
     // 投稿池只在后台：人在科研一边时搜不到
     const groups = searchPages(navMe, inTopic, hrNav).map((g) => (side === 'back' ? g : { ...g, pages: g.pages.filter(([to]) => to !== '/outcome/arr') }));
@@ -221,7 +225,7 @@ function Frame({ shell, route, pageKey, siteName, projects, tags, children }: { 
     const units = (projects ?? []).filter((p) => p.layer === 'paper' && p.active && p.unit_status !== 'ended' && !waiting.has(p.id) && !own.has(p.id)).map((p): [string, string] => [`/unit/${p.id}`, [p.name, p.owner_name].filter(Boolean).join(' · ')]);
     return { groups: [...(mine.length ? [{ section: t('我的'), pages: mine.map((m): [string, string] => [m.href, m.label]) }] : []), ...groups, ...(units.length ? [{ section: t('研究单元'), pages: units }] : [])],
       applies: (projects ?? []).some((p) => p.layer === 'paper' && p.active && p.owner_id === me.id && p.unit_status !== 'ended' && !waiting.has(p.id)) };
-  }, [projects, tags, me.id, side, navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projects, tags, me.id, side, navMe.perms, navMe.scoped, navMe.has_salary, navMe.can_notice, navMe.finmeet, navMe.year_report, inTopic, hrNav, mine]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 课题页、研究单元主页：本人的那一项在「我的」里高亮，标题用它的名字
   const mineHit = topicR ? mine.find((m) => m.kind === 'topic' && m.ids.includes(topicR.id)) : unitR ? mine.find((m) => m.kind === 'unit' && m.ids.includes(unitR[1])) : undefined;
   // 课题、研究单元页的工具栏只写「课题」「研究单元」，对象名由页面自己的标题显示，不重复

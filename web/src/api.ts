@@ -418,7 +418,7 @@ export interface ApiSyncItem { project_id: string; code: string; name: string; k
 export interface ApiSync { mode: 'off' | 'shadow' | 'on'; state: 'none' | 'active' | 'error'; connected_at: string | null; connected_by_name: string | null; conn_error: string | null;
   last_at: string | null; last_ok: boolean | null; last_mode: 'shadow' | 'on' | null; last_result: string | null; items: ApiSyncItem[]; keys: { id: string; name: string; tail: string | null; limit: number | null; used: number | null }[];
   shadow_at: string | null; shadow_open: number | null; balance: string | null; balance_on: string | null; balance_unit: string | null; can_act: boolean }
-// GPU 集群的自动同步（0808）：plan 是准备做的，done 是做过的，items 是对不上的；kind 的说法在 pages/ClusterSync.tsx
+// GPU 集群的自动同步（0809）：plan 是准备做的，done 是做过的，items 是对不上的；kind 的说法在 pages/ClusterSync.tsx
 export interface ClusterSyncRow { kind: string; code: string | null; name: string | null; user?: string | null; a?: number | null; b?: number | null; note?: string | null; at?: string }
 export interface ClusterSync { mode: 'off' | 'shadow' | 'on'; auto_open: boolean; seen_at: string | null; local_write: boolean | null; last_at: string | null; last_ok: boolean | null; last_mode: 'shadow' | 'on' | null;
   counts: { nodes?: number; units?: number; users?: number }; errors: string[]; shadow_at: string | null; shadow_open: number | null; plan: ClusterSyncRow[]; items: ClusterSyncRow[]; done: ClusterSyncRow[];

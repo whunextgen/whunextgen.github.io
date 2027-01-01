@@ -13,6 +13,7 @@ import { PeopleSettings, RecruitSettings } from '../../pages/hr/Settings';
 import { Sections } from '../finance/Sections';
 import { NativeAdmin } from './AdminPage';
 import { NativeAudit, NativeParams } from './ParamsPage';
+import { YearSettings } from '../year/YearSettings';
 import { Button, Empty } from '../kit';
 import { FinTabs } from '../finance/kit';
 
@@ -36,7 +37,7 @@ export function NativeSettings({ me, inTopic, tab: tab0 }: { me: Me; inTopic: bo
   return (
     <FinTabs tabs={tabs.map(([k, l]) => [k || '_', l])} value={tab || '_'} onChange={(k) => go(itemHref('admin', k === '_' ? '' : k), true)} label={t('{0}的栏', { 0: t('设置') })}>
       <div role="tabpanel" key={tab}>
-        {tab === '' ? <NativeAdmin me={me} /> : tab === 'params' ? <NativeParams me={me} /> : tab === 'audit' ? <NativeAudit me={me} />
+        {tab === '' ? <NativeAdmin me={me} /> : tab === 'params' ? <NativeParams me={me} /> : tab === 'audit' ? <NativeAudit me={me} /> : tab === 'year' ? <YearSettings />
           : <Sections name={tabs.find(([k]) => k === tab)![1]}>{sections(tab, me)}</Sections>}
       </div>
     </FinTabs>

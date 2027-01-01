@@ -1,4 +1,4 @@
-// 「资源 › 集群」的「自动同步」一栏（0808）：方式、同步令牌、最近一次的结果，下面列对不上的、准备做或已做的、等人同意开通的。
+// 「资源 › 集群」的「自动同步」一栏（0809）：方式、同步令牌、最近一次的结果，下面列对不上的、准备做或已做的、等人同意开通的。
 // 资源岗和集群岗能看，换方式和建令牌只有中心负责人能办（库里核对）。程序在集群上跑，代码在 deploy/cluster/。
 import { useState, type ReactNode } from 'react';
 import { createToken, rpc, type ClusterSync, type ClusterSyncRow } from '../api';
