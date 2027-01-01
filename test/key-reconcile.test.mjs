@@ -119,7 +119,7 @@ const page = readFileSync('web/src/pages/Api.tsx', 'utf8');
 ok(page.includes('balance_on') && page.includes('调到 {0}'), 'API 页显示回写日期和调额度单要设的额度');
 ok(readFileSync('docs/api-key-sync.md', 'utf8').includes('report_resource_balance'), '对账机器人的接口说明写明回写余额');
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
-for (const l of ['调到 {0}', '红皇后每一轮对账都会报一次心跳，页面上写着最近一次回音的时间，超过 24 小时没有回音的提醒资源岗。新建 key、调额度上限、删除 key 都是中台登记的操作单，它按平台上的 key 编号在平台上办理，办完回告成败；「额度台账」的余额也由它每天从平台上回写，下面一行是回写的日期，不再手工填，只有还没接上时才在「盘点」一栏填。']) {
+for (const l of ['调到 {0}', 'key 的新建、调额度上限和停用都是操作单，对账时按平台上的 key 编号办理，办完写明成败。「资源 › API」的「自动对账」一栏由中心负责人连接 GreatRouter 并选方式：「关」时由外部的对账机器人办，超过 24 小时没有回音的提醒资源岗；「试看」只读平台，列出会怎么办；「开」时由正则自己办，有单子随即办，另每 4 小时核对一遍。上限只自动调高，不自动调低；平台没有删除接口，停用就是把上限设成 0.01 美元。对不上的单元列在这一栏下面，由中心负责人指定是平台上的哪一把。「额度台账」的余额每天取一次，下面一行是日期，只有还没接上时才在「盘点」一栏填。']) {
   assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l.slice(0, 12)}…」`); n++;
 }
 

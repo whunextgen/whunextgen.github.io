@@ -197,6 +197,8 @@ export const grantTestDelete = (id: string): Promise<string | null> => post('/ap
 
 // 断开本人的 Aldine 连接（0710）
 export const aldineDisconnect = (): Promise<null> => post('/api/aldine/disconnect', {});
+// 断开 GreatRouter（0807）：revoked 是平台有没有确认作废
+export const greatrouterDisconnect = (): Promise<{ revoked: boolean }> => post('/api/greatrouter/disconnect', {});
 
 // 会议幻灯（0266）：报告材料、快照 PDF 的短时下载链接；上传报告材料（原样传文件）
 export const getResult = <T,>(path: string): Promise<T> => send(path, { cache: 'no-store' }).then((b) => b.result as T);
@@ -411,6 +413,11 @@ export interface UnitKeyOp { id: string; project_id: string; project_code: strin
   created_by_name: string | null; created_at: string; done_at: string | null; result: string | null; paused: boolean; key_id?: string | null; api_quota?: string;
   current_key_id?: string | null; api_unit?: string | null; resource_id?: string | null; resource_name?: string | null }
 // 0390：集群同步程序、API 对账机器人的心跳
+// 研究单元 key 的自动对账（0807）：items 是对不上的单元，keys 是平台上还没有对应单元的 key（只有名字和尾号）
+export interface ApiSyncItem { project_id: string; code: string; name: string; kind: 'unmatched' | 'higher' | 'period' | 'unknown' | 'currency' | 'taken' | 'unsaved' | 'raise' | 'create' | 'stop'; limit?: number | null; quota?: number; tail?: string | null; auto?: boolean }   // auto：正则自己会办的，不算对不上
+export interface ApiSync { mode: 'off' | 'shadow' | 'on'; state: 'none' | 'active' | 'error'; connected_at: string | null; connected_by_name: string | null; conn_error: string | null;
+  last_at: string | null; last_ok: boolean | null; last_mode: 'shadow' | 'on' | null; last_result: string | null; items: ApiSyncItem[]; keys: { id: string; name: string; tail: string | null; limit: number | null; used: number | null }[];
+  shadow_at: string | null; shadow_open: number | null; balance: string | null; balance_on: string | null; balance_unit: string | null; can_act: boolean }
 export interface SyncHeartbeat { name: 'cluster' | 'apikey'; label: string; last_at: string; note: string | null; by_name: string | null; stale: boolean }
 // 0391：已批准、待分发的申领（入库后可一键分发）；库存不足时预填的支出草稿
 export interface ResourceWaiting { id: string; resource_id: string; resource_name: string; kind: 'api' | 'asset'; unit: string | null; requested_by: string; requester_name: string | null;
