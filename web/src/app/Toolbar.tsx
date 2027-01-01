@@ -4,7 +4,7 @@
 // 头像菜单：本人的页、外观（浅色 / 深色 / 跟随系统）、文字大小四档、键盘快捷键、使用指南、语言、退出。
 // 快捷键：⌘K 搜索、J/K 在列表里上下、↩ 打开、⌘↩ 主操作、⌘[ 返回、⌘/ 快捷键一览。
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Award, BookOpen, Bot, PanelBottom, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, UserRound, Wallet } from 'lucide-react';
+import { Award, BookOpen, Bot, PanelBottom, CircleUser, GraduationCap, Keyboard, Languages, LogOut, MessageSquare, Route, Sparkles, UserRound, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { logout, queryClient, rpc, viewKey, viewQuery, type Me } from '../api';
@@ -205,7 +205,7 @@ function KeysDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: b
 }
 
 // ---------- 头像菜单 ----------
-const MENU_ICON: Record<string, typeof CircleUser> = { '/mine': Award, '/path': Route, '/account': CircleUser, '/salary': Wallet, '/agent': Bot, '/guide': BookOpen };
+const MENU_ICON: Record<string, typeof CircleUser> = { '/year-report': Sparkles, '/mine': Award, '/path': Route, '/account': CircleUser, '/salary': Wallet, '/agent': Bot, '/guide': BookOpen };
 const THEMES: [Theme, string][] = [['light', t('浅色')], ['dark', t('深色')], ['system', t('跟随系统')]];
 const SIZE_NAME: Record<TextSize, string> = { 1: t('小'), 2: t('标准'), 3: t('大'), 4: t('特大') };
 

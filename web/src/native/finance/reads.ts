@@ -7,7 +7,7 @@ export type Spec = [view: string, filter?: Record<string, string>];
 export interface FinRoute { at: string; files: string[]; first: Spec[]; more?: Spec[] }
 
 // 外壳每次打开都读的（app/Shell.tsx）
-export const SHELL: Spec[] = [['hr_navigation'], ['site_setting'], ['promotion_navigation'], ['finmeet_navigation'], ['project'], ['project_tag']];
+export const SHELL: Spec[] = [['hr_navigation'], ['site_setting'], ['promotion_navigation'], ['finmeet_navigation'], ['year_report_entry'], ['project'], ['project_tag']];
 
 const v = (...names: string[]): Spec[] => names.map((n) => [n]);
 const by = (key: string, ...names: string[]): Spec[] => names.map((n) => [n, { [key]: '$1' }]);

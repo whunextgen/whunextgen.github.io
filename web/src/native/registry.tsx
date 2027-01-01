@@ -9,6 +9,7 @@ import { Button, Empty } from './kit';
 import { t } from '../i18n';
 import { isCandPane, isPersonPane } from './people/panes';
 import { finTab } from './finance/tabs';
+import { yearRoute } from './year/route';
 
 // 每页用到才载入（12-25）：原来全部静态引入，打开任何一页都要先下完全站的页面。指到链接时先取代码，见 app/Shell.tsx
 const NativeTasks = page(() => import('./tasks/TasksPage').then((m) => m.NativeTasks));
@@ -44,6 +45,7 @@ const NativePromotion = page(() => import('./promotion/PromotionPage').then((m) 
 const NativeGuide = page(() => import('../guide').then((m) => m.GuidePage));
 const NativeMembers = page(() => import('../members').then((m) => m.MembersPage));
 const NativeMotion = page(() => import('../motion').then((m) => m.MotionPage));
+const NativeYearReport = page(() => import('./year/YearReport').then((m) => m.NativeYearReport));
 // 组件在 native 以外、已改用部件的几页
 const LivePage = page(() => import('../live').then((m) => m.LivePage));
 const RehearsalPage = page(() => import('../live').then((m) => m.RehearsalPage));
@@ -78,6 +80,8 @@ export const NoAccess = () => <Empty action={<Button href="#/">{t('回首页')}<
 export function nativePage(route: string, shell: ShellState): ReactNode {
   const { me, inTopic, hrNav } = shell;
   if (Gallery && route.split('?')[0] === '/ui-gallery') return <Gallery />;
+  const yr = yearRoute(route);   // 年终报告：没有自己那一份的、没开放的，页面里只说一句
+  if (yr) return <NativeYearReport year={yr.year} />;
   const r = routeInfo(route, shell);
   if (r.motionId) return <NativeMotion me={me} id={r.motionId} />;
   if (r.liveId) return <LivePage id={r.liveId} me={me} set={route.endsWith('?set=1')} />;
