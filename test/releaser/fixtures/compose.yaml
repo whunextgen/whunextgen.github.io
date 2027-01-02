@@ -1,0 +1,10 @@
+name: zhengze
+services:
+  app:
+    image: zhengze-app:1.20.9
+    network_mode: host
+  migrate:
+    image: zhengze-app:1.20.9
+    profiles: [tools]
+  backup:
+    image: postgres:17-bookworm
