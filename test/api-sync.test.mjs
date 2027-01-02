@@ -181,8 +181,10 @@ const w0 = gr.writes.length, c0 = gr.calls.filter((x) => x.includes('balance')).
 await round(); eq(gr.writes.length, w0, '再跑一轮没有多余的写'); eq(gr.calls.filter((x) => x.includes('balance')).length, c0, '余额一天一次');
 eq((await Promise.all([round(), round()])).filter((x) => x === 'busy').length, 1, '两轮不会同时跑'); await q("delete from due_job where kind = 'apiSync'");
 const idle = gr.calls.length; await worker.scheduled({}, env); eq(gr.calls.length, idle, '没叫醒的时候不连平台');
-eq((await one('select api_sync_tick() r')).r, 0, '不到 4 小时不叫醒'); await q("update api_sync_state set last_ok_at = now() - interval '4 hours 1 minute'"); await q('select api_sync_tick()');
-await worker.scheduled({}, env); ok(gr.calls.length > idle, '满 4 小时核对一遍');
+await q("update api_sync_state set last_ok_at = now() - interval '9 days'"); eq((await one('select api_sync_tick() r')).r, 0, '没有单子就不连平台，隔多久都一样');
+await worker.scheduled({}, env); eq(gr.calls.length, idle, '平时不连平台');
+ok((await rpc(staff, 'check_api_sync', {})).status >= 400, '资源岗不能点核对'); like(await mcp(tDir, 'call_action', { action: 'check_api_sync', args: {} }), /网页/, '令牌不能点核对');
+eq((await rpc(dir, 'check_api_sync', {})).status, 200); await worker.scheduled({}, env); ok(gr.calls.length > idle, '点了就核对一遍'); eq(gr.writes.length, w0, '没有单子，只读不写');
 
 // ---------- 六、调上限：自动只往上，往下要有人点 ----------
 await open(c, 'quota'); await round(); eq(limit('kc'), 40, '自动登记的单子不往下调'); eq((await op(c, 'quota')).status, 'done'); like((await op(c, 'quota')).result, /没有自动调低/);

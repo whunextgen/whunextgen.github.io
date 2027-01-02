@@ -565,6 +565,7 @@ export const RPC: Record<string, [string, string][]> = {
   set_unit_key_id: [['project', 'uuid'], ['key_id', 'text']],
   // 自动对账（0807）：换方式、指定平台上的 key。只有中心负责人在网页上能办，库里核对
   set_api_sync_mode: [['mode', 'text'], ['confirm', 'boolean']],
+  check_api_sync: [],
   set_cluster_sync_mode: [['mode', 'text'], ['confirm', 'boolean']],
   set_cluster_auto_open: [['on', 'boolean']],
   approve_cluster_request: [['id', 'uuid']],
