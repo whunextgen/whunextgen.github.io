@@ -212,4 +212,24 @@ const worker = readFileSync('worker/src/index.ts', 'utf8');
 assert.ok(/\n  place_api_rows: \[/.test(worker) && worker.includes("'api_recharge'"), 'Worker：place_api_rows、api_recharge'); n++;
 for (const f of ['web/src/pages/Account.tsx', 'web/src/pages/Issue.tsx', 'web/src/pages/BudgetYear.tsx', 'supabase/migrations/0312_api_recharge_rows.sql']) { assert.ok(!/请假|缺席|补看/.test(readFileSync(f, 'utf8')), `${f} 不用请假、缺席、补看`); n++; }
 
+
+// 0813：提交即可兑，不等核算完成；打回以后不能再兑，已兑的留着，不能减到已兑以下
+await q("update budget_year set stage='fixed' where year=2027");
+const TX = 'select exchange_budget($1, $2, $3) v', left = async (l) => Number((await one('select coalesce(sum(amount),0) v from budget_coin_exchange where line_id=$1', [l])).v);
+assert.equal((await one('select issued_at from project_budget where id=$1', [B3])).issued_at, null, '课题三还没有核算完成'); n++;
+assert.equal(Number((await as(O, () => one(TX, [C3, U3, 1000]))).v), 1000, '没核算完成也能兑'); n++;
+await raises('不超过这一行的核定数', /最多还能兑 2500/, O, TX, [C3, U3, 2501]);
+await q('update coin_quarter set total = 1900'); await raises('池子兑满即止', /兑满即止/, O, TX, [C3, U3, 200]); await q('update coin_quarter set total = 100000');
+await raises('别的科目照旧要核算完成', /./, O, `select submit_project_request('${L2}', '${ET}', '虚构', 100, '2027-06-30')`);
+await as(F, () => q('select reject_line($1, $2)', [C3, '虚构：放不下']));
+await raises('打回以后不能再兑', /已被财务岗驳回/, O, TX, [C3, U3, 100]);
+assert.equal(await left(C3), 1500, '已兑的照常留着'); n++;
+const adjTo = async (x) => { await as(O, () => q('select submit_line_adjust($1, $2, $3, $4, 0, 0, 0, $5)', [C3, CC, '虚构接口三', x, '虚构'])); return (await one("select id from budget_line_adjust where line_id=$1 and status='pending'", [C3])).id; };
+const a1 = await adjTo(1400); await raises('不能减到已兑换的数以下', /已兑换 1500[^]*不能减到/, F, 'select decide_line_adjust($1, true)', [a1]);
+await as(F, () => q('select decide_line_adjust($1, false, $2)', [a1, '虚构']));
+const a2 = await adjTo(1600); await as(F, () => q('select decide_line_adjust($1, true)', [a2]));
+assert.equal(Number((await as(O, () => one(TX, [C3, U3, 100]))).v), 100, '调整通过后再兑剩下的'); n++;
+await raises('兑过的行不能删', /不能删掉/, null, 'delete from project_budget_line where id=$1', [C3]);
+await raises('兑过的行不能换科目', /不能换成别的科目/, null, 'update project_budget_line set category_id=$2 where id=$1', [C3, CE]);
+await q("update project_budget set status='draft' where id=$1", [B2]); await raises('没提交的不能兑', /还没有提交/, O, TX, [C2, U1, 1]); await q("update project_budget set status='submitted' where id=$1", [B2]);
 console.log(`budget-api-recharge：${n} 项断言全部通过`);
