@@ -34,7 +34,7 @@ export const restoreAct = (p: P): Act => ({ title: t('恢复{0}在岗', { 0: p.n
 export const askLeaveAct: Act = { title: t('提出离开'), submitLabel: t('提交'), hint: t('提交后由秘书登记、中心负责人确认，到日子办理。确认前可以找秘书撤回。'),
   fields: [{ name: 'on', label: t('打算离开的日期'), type: 'date', value: today() }, { name: 'reason', label: t('原因'), type: 'area' }], run: (v) => rpc('request_leave', { on: v.on, reason: v.reason }).then(said(t('已提交，等秘书登记'))) };
 export const LEAVE_KIND: Record<string, string> = { voluntary: t('本人提出'), dismissal: t('退组'), other: t('其他') };
-export const registerAct = (p: P, x?: Leave): Act => ({ title: t('登记{0}离开', { 0: p.name }), submitLabel: t('送中心负责人确认'), hint: t('退组和其他情形，中心负责人要先和本人谈一次 1v1 才能同意；本人提出的不用。同意后到日子自动办理。'),
+export const registerAct = (p: P, x?: Leave): Act => ({ title: t('登记{0}离开', { 0: p.name }), submitLabel: t('送中心负责人确认'), hint: t('退组和其他情形，中心负责人先和本人谈一次 1v1 再同意，不谈的写明理由；本人提出的不用。同意后到日子自动办理。'),
   fields: [{ name: 'kind', label: t('情形'), type: 'radio', options: Object.entries(LEAVE_KIND), value: x?.kind && LEAVE_KIND[x.kind] ? x.kind : 'voluntary' }, { name: 'on', label: t('离开日期'), type: 'date', value: x?.on.slice(0, 10) ?? today() },
     { name: 'reason', label: t('原因（本人看得到）'), type: 'area', value: x?.reason ?? '' }, { name: 'internal', label: t('内部说明（本人看不到）'), type: 'area', value: '', required: false }],
   run: (v) => rpc('register_leave', { person: p.id, on: v.on, kind: v.kind, reason: v.reason, internal: v.internal || null }).then(said(t('已送中心负责人确认'))) });
