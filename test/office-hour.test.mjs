@@ -20,7 +20,7 @@ const ctx = (uid) => q("select set_config('app.uid',$1,false), set_config('app.t
 const run = async (uid, text, p = []) => { await ctx(uid); await db.exec('set role app_api'); try { return await q(text, p); } finally { await db.exec('reset role'); await ctx(null); } };
 const raises = async (re, fn) => { let e = null; try { await fn(); } catch (x) { e = x; } assert.ok(e, '应当拒绝：' + re); assert.match(e.message, re); n++; };
 const user = async (name, rank, role = 'member') => {
-  const id = (await one("insert into app_user(name,role,kind,feishu_open_id) values($1,$2,'phd',$3) returning id", [name, role, 'ou_' + Buffer.from(name).toString('hex').slice(-24)])).id;
+  const id = (await one("insert into app_user(name,role,kind,feishu_open_id,feishu_union_id) values($1,$2,'phd',$3,$4) returning id", [name, role, 'ou_' + Buffer.from(name).toString('hex').slice(-24), 'on_' + Buffer.from(name).toString('hex').slice(-24)])).id;
   await q("insert into person(name,user_id,status,kind,rank) values($1,$2,'active','phd',$3)", [name, id, rank ?? 'pi']);
   return id;
 };
@@ -48,6 +48,8 @@ const feishu = async (path, init) => {
     return { code: 0, data: { event: { event_id: ev, start_time: { timestamp: String(x.s) }, vchat: { meeting_url: 'https://vc.example.test/j/1' } } } };
   }
   const x = cal.events.get(id); if (!x) return { code: 193003, msg: 'event is deleted' };
+  // 登录用的应用和日历用的不是同一个：登录那边的 open_id 在这里不认（0811）
+  if (rest && b.attendees.some((z) => !z.user_id.startsWith('on_') || !path.includes('user_id_type=union_id'))) return { code: 99992361, msg: 'open_id cross app' };
   if (rest) { x.who.push(...b.attendees.map((a) => a.user_id)); return { code: 0, data: {} }; }
   if (m === 'PATCH') { x.s = +b.start_time.timestamp; x.e = +b.end_time.timestamp; return { code: 0, data: { event: { event_id: id } } }; }
   if (m === 'DELETE') { cal.events.delete(id); return { code: 0 }; }

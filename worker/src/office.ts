@@ -7,7 +7,7 @@ export interface OfficeDeps {
   feishu: (path: string, init: RequestInit) => Promise<any>;
   origin: string;                                                    // 对外地址，写进日程说明
 }
-export interface OfficeJob { meet_id: string; ver: number; act: 'upsert' | 'delete'; event_id: string | null; guest_name: string; guest_open_id: string | null; unit: string | null; topic: string; draft_url: string | null; start_ts: number | string; end_ts: number | string }
+export interface OfficeJob { meet_id: string; ver: number; act: 'upsert' | 'delete'; event_id: string | null; guest_name: string; guest_open_id: string | null /* on_ 开头的是 union_id（0811） */; unit: string | null; topic: string; draft_url: string | null; start_ts: number | string; end_ts: number | string }
 
 const NO_AUTH = '没有中心负责人的飞书日历授权，或授权已失效';
 const TIMEOUT_MS = 8000;   // 页面在等着，飞书慢的不一直等
@@ -109,7 +109,7 @@ export async function officeWrite(d: OfficeDeps): Promise<void> {
     }
     if (r?.code !== 0) { await done(t, said(r), evId, url); continue; }
     if (!t.guest_open_id) { await done(t, '日程已写入；成员没有飞书编号，没能加为参会人', evId, url); continue; }
-    const a = await ask(`${base}/${encodeURIComponent(evId)}/attendees?user_id_type=open_id`, 'POST', { attendees: [{ type: 'user', user_id: t.guest_open_id, is_optional: false }], need_notification: false });
+    const a = await ask(`${base}/${encodeURIComponent(evId)}/attendees?user_id_type=${t.guest_open_id.startsWith('on_') ? 'union_id' : 'open_id'}`, 'POST', { attendees: [{ type: 'user', user_id: t.guest_open_id, is_optional: false }], need_notification: false });
     await done(t, a?.code === 0 ? null : `日程已写入，成员没有加为参会人：${said(a)}`, evId, url);
   }
 }
