@@ -60,6 +60,8 @@ export function ApiSyncPane({ s, onDone }: { s: ApiSync; onDone: () => void }) {
     setBusy(true);
     set(mode).then(onDone, (e) => notify.err(e)).finally(() => setBusy(false));
   };
+  // 只是叫醒后台，一分钟内办；办完结果写在「最近一次」
+  const check = () => { setBusy(true); rpc('check_api_sync', {}).then(() => { notify.ok(t('已开始核对，约一分钟后刷新看结果。')); onDone(); }, (e) => notify.err(e)).finally(() => setBusy(false)); };
   const drop: Act = { label: t('断开'), danger: true, title: t('断开 GreatRouter'), hint: t('断开后自动对账随之关掉，已发的 key 照常能用。'), fields: [],
     run: async () => { const r = await greatrouterDisconnect(); if (!r.revoked) notify.err(t('已断开，但 GreatRouter 没有确认作废，请到它的网站上撤销授权。')); } };
   const keyName = (k: ApiSync['keys'][number]) => [k.name || k.id, k.tail && t('尾号 {0}', { 0: k.tail }), t('上限 {0}', { 0: usd(k.limit) }), k.used != null && t('已用 {0}', { 0: usd(k.used) })].filter(Boolean).join(' · ');
@@ -83,13 +85,14 @@ export function ApiSyncPane({ s, onDone }: { s: ApiSync; onDone: () => void }) {
       <Facts rows={rows} />
       {s.can_act && <div className="mt-3 flex flex-wrap gap-2">
         <Button kind={linked ? 'normal' : 'primary'} href="/auth/greatrouter/connect">{s.state === 'none' ? t('连接 GreatRouter') : t('重新连接')}</Button>
+        {linked && s.mode !== 'off' && <Button onClick={check} disabled={busy}>{t('核对一次')}</Button>}
         {s.state !== 'none' && <Button kind="danger" onClick={() => setAct(drop)}>{t('断开')}</Button>}</div>}
       {s.items.length > 0 && <Group className="mt-4">{s.items.map((i) => <GroupRow key={`${i.project_id}${i.kind}`} className="flex-wrap gap-3">
         <span className="min-w-0 flex-1 basis-60 text-body break-words">{i.name}<span className="mt-1 block text-small text-muted-foreground">{i.code} · {why(i, s.last_mode === 'on')}</span></span>
         {s.can_act && <Acts items={[i.kind === 'unmatched' && s.keys.length > 0 && { label: t('指定 key'), onClick: () => setAct(bind(i)) },
           on && i.kind === 'higher' && { label: t('调低'), onClick: () => setAct(lower(i)) }]} />}
       </GroupRow>)}</Group>}
-      <Foot>{t('「试看」只读平台，列出会怎么办；「开」才动平台。有新单子随即办理，另每 4 小时核对一遍。上限只自动调高，不自动调低。')}</Foot>
+      <Foot>{t('「试看」只读平台，列出会怎么办；「开」才动平台。有新单子随即办理，平时不连平台。上限只自动调高，不自动调低。')}</Foot>
       <ActHost act={act} onClose={() => setAct(null)} onDone={onDone} />
     </Pane>
   );

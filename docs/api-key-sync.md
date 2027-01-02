@@ -10,7 +10,7 @@
 
 ## 正则自己对账
 
-程序在 `worker/src/api-sync.ts`，表和函数在 `supabase/migrations/0807_api_key_sync.sql`，定时步骤叫 `apiSync`：登记了 key 操作单就叫醒，另每 4 小时核对一遍，没事的轮次不多查一次库。
+程序在 `worker/src/api-sync.ts`，表和函数在 `supabase/migrations/0807_api_key_sync.sql`，定时步骤叫 `apiSync`：登记了 key 操作单就叫醒，没有单子时不连平台，中心负责人可以点「核对一次」（0810）。
 
 - 授权：OAuth 授权码加 PKCE，应用动态登记，回调地址是正则自己的 `/auth/greatrouter/callback`。令牌用 `VAULT_KEY` 加密后存 `api_sync_conn`，任何视图都不给。刷新令牌用过即换，换新前先在库里占住，换到的先存再用。平台不再承认的，标成失效，在页面上重新连接。
 - 认 key：先按平台编号；没有编号的按尾号，平台上唯一、没有归别的单元的才算，认出来随即存下编号。都认不出的列在页面上，由中心负责人指定。

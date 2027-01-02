@@ -57,6 +57,10 @@ async function http(d: ApiDeps, method: string, path: string, headers: Record<st
 const form = (d: ApiDeps, path: string, p: Record<string, string>) =>
   http(d, 'POST', path, { 'content-type': 'application/x-www-form-urlencoded' }, new URLSearchParams(p).toString());
 
+// 有中转的经中转，只换开头的网址，并带上口令；没有的直连
+export const grFetch = (relay?: { url: string; secret: string }, go: ApiDeps['fetch'] = (u, i) => fetch(u, i)): ApiDeps['fetch'] => (url, init) =>
+  relay && url.startsWith(`${GR_BASE}/`) ? go(relay.url + url.slice(GR_BASE.length), { ...init, headers: { ...(init.headers as Record<string, string>), 'x-zhengze-relay': relay.secret } }) : go(url, init);
+
 // ---------- 授权 ----------
 const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => b64u(crypto.getRandomValues(new Uint8Array(32)));

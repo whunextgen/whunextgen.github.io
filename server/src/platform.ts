@@ -4,7 +4,8 @@ import http from 'node:http';
 import https from 'node:https';
 import { readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
-import type { Env } from '../../worker/src/index.ts';
+import { DEFAULT_SITE, type Env } from '../../worker/src/index.ts';
+import { RELAY } from '../../worker/src/nas-proxy.ts';
 
 export type Fetcher = { fetch(req: Request): Promise<Response> };
 
@@ -91,6 +92,9 @@ export function loadConfig(src: NodeJS.ProcessEnv = process.env): Config {
   const nas = src.NAS_TEST_URL ?? 'http://127.0.0.1:8088';
   if (aldine !== 'off') env.ALDINE = httpFetcher(aldine);
   if (nas !== 'off') env.NAS = httpFetcher(nas);
+  // 对 GreatRouter 的请求经公网入口的转发 Worker 走（NAS 直连不通）；GR_RELAY 写 off 表示直连
+  const secret = readVar(src, 'PROXY_SECRET'), relay = src.GR_RELAY ?? `${String(env.SITE_ORIGIN ?? DEFAULT_SITE).replace(/\/$/, '')}${RELAY}`;
+  if (secret && relay !== 'off') env.GR_RELAY = { url: relay, secret };
   const lanOrigins = (src.LAN_ORIGINS ?? '').split(',').map((x) => x.trim().replace(/\/$/, '')).filter(Boolean);
   return {
     env: env as unknown as Env,

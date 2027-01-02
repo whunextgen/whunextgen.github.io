@@ -1,10 +1,29 @@
 // 切换到 NAS 之后的公网入口：clain-finance.pages.dev → pages/site/_worker.js →（服务绑定）→ 本 Worker →（Workers VPC 服务，经隧道）→ NAS 上的正则服务。
+// 另替 NAS 转发对 GreatRouter 的请求（见 relay）。
 // 只转发，不碰数据库、不跑定时任务（定时任务在 NAS 上的服务里）。部署：npx wrangler deploy -c wrangler.nas-proxy.toml（见 docs/nas-deploy.md）
 // 请求的地址不改：转给 NAS 时带上原来的主机名和协议（X-Forwarded-Host / -Proto），NAS 上的服务凭 PROXY_SECRET 才信这两个头，
 // 登录回调、来源校验、OIDC 和 Cookie 都按 clain-finance.pages.dev 算，与现在一样。
 export interface ProxyEnv {
   ZHENGZE: { fetch(req: Request): Promise<Response> };   // VPC 服务：NAS 本机的正则服务端口
   PROXY_SECRET: string;                                  // 与 NAS 上 secrets.env 的 PROXY_SECRET 相同
+}
+
+// 代 NAS 去访问 GreatRouter：NAS 所在的网络连不上它（别的境外站点都通），所以经这里转一道。
+// 只认 NAS 带来的转发口令，只通这一个网站上对账要用的几个地址，只带三个请求头；不缓存、不记内容。
+export const RELAY = '/_relay/greatrouter';
+const GR = 'https://www.greatrouter.com', GR_PATH = /^\/api\/(v1\/[\w./%~-]+|mcp\/oauth\/(register|token|revoke))$/;
+const same = (a: string, b: string) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return d === 0; };
+const say = (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+export async function relay(req: Request, secret: string, go: (url: string, init: RequestInit) => Promise<Response> = (u, i) => fetch(u, i)): Promise<Response> {
+  const url = new URL(req.url), path = url.pathname.slice(RELAY.length);
+  if (!secret || !same(req.headers.get('x-zhengze-relay') ?? '', secret)) return say(404, '没有这个地址');
+  if (!GR_PATH.test(path) || !['GET', 'POST', 'PUT', 'PATCH'].includes(req.method)) return say(403, '中转只通对账要用的地址');
+  const h = new Headers();
+  for (const k of ['accept', 'content-type', 'authorization']) { const v = req.headers.get(k); if (v) h.set(k, v); }
+  try {
+    const res = await go(`${GR}${path}${url.search}`, { method: req.method, headers: h, redirect: 'manual', body: req.method === 'GET' ? undefined : await req.arrayBuffer(), signal: AbortSignal.timeout(18_000) });
+    return new Response(res.body, { status: res.status, headers: { 'content-type': res.headers.get('content-type') ?? 'application/octet-stream', 'cache-control': 'no-store' } });
+  } catch { return say(504, '连不上平台'); }
 }
 
 const DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 530]);
@@ -72,6 +91,7 @@ export async function edge(req: Request, load: () => Promise<Response>, ctx?: Ct
 export default {
   async fetch(req: Request, env: ProxyEnv, ctx?: Ctx): Promise<Response> {
     if (!env.PROXY_SECRET) return new Response('转发口令没有设置', { status: 500 });
+    if (new URL(req.url).pathname.startsWith(`${RELAY}/`)) return relay(req, env.PROXY_SECRET);
     try {
       const res = await edge(req, () => env.ZHENGZE.fetch(forward(req, env)), ctx);
       if (DOWN.has(res.status) && (req.headers.get('accept') ?? '').includes('text/html')) return downPage(`隧道返回 ${res.status}`);

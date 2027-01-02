@@ -9,7 +9,8 @@ import { staticSite } from '../src/static.ts';
 import { httpFetcher, loadConfig } from '../src/platform.ts';
 import { startCron } from '../src/cron.ts';
 import { createApp } from '../src/main.ts';
-import proxy from '../../worker/src/nas-proxy.ts';
+import proxy, { relay, RELAY } from '../../worker/src/nas-proxy.ts';
+import { grFetch } from '../../worker/src/api-sync.ts';
 import net from 'node:net';
 import { wsUpgrade } from '../src/ws.ts';
 
@@ -25,6 +26,33 @@ await t('公网：口令对上才信 X-Forwarded-Host', () => {
   const bad = resolveOrigin(new Request('http://127.0.0.1:8787/x', { headers: { ...h, 'x-zhengze-proxy': 'wrong' } }), { proxySecret: SECRET, lanOrigins: ['http://10.0.0.5:8787'] });
   assert.equal(bad?.origin, 'http://127.0.0.1:8787');
   assert.equal(bad?.via, 'lan');
+});
+await t('中转 GreatRouter：口令、地址、方法、请求头都收紧，正则那边的地址换得对', async () => {
+  const seen: { url: string; init: any }[] = [], out = async (url: string, init: any) => { seen.push({ url, init }); return new Response('{"ok":1}', { status: 201, headers: { 'content-type': 'application/json', 'set-cookie': 'a=1' } }); };
+  const at = `https://zhengze.example${RELAY}`, ask = (p: string, init: any = {}, key = SECRET) => relay(new Request(at + p, { ...init, headers: { 'x-zhengze-relay': key, ...init.headers } }), SECRET, out);
+  assert.equal((await ask('/api/v1/keys', {}, 'wrong')).status, 404);
+  assert.equal((await relay(new Request(`${at}/api/v1/keys`), SECRET, out)).status, 404);
+  assert.equal((await relay(new Request(`${at}/api/v1/keys`, { headers: { 'x-zhengze-relay': '' } }), '', out)).status, 404);
+  for (const p of ['/', '/api/mcp', '/api/mcp/oauth/authorize', '/login', '/api/v1/../admin', '/api/v1/%2e%2e/admin', '//evil.example/api/v1/keys']) assert.equal((await ask(p)).status, 403, p);
+  assert.equal((await ask('/api/v1/keys', { method: 'DELETE' })).status, 403);
+  assert.equal(seen.length, 0);
+  // 经 grFetch 发出去，再由中转收下：到平台的地址、正文、请求头
+  const go = grFetch({ url: at, secret: SECRET }, (u, i) => relay(new Request(u, { ...i, headers: { ...(i.headers as any), cookie: 's=1', 'x-other': '1' } }), SECRET, out));
+  const r = await go('https://www.greatrouter.com/api/v1/keys/k%201/limit?x=1', { method: 'PUT', headers: { authorization: 'Bearer fake', 'content-type': 'application/json' }, body: '{"a":1}' });
+  assert.equal(r.status, 201); assert.equal(r.headers.get('set-cookie'), null); assert.equal(await r.text(), '{"ok":1}');
+  assert.equal(seen[0].url, 'https://www.greatrouter.com/api/v1/keys/k%201/limit?x=1');
+  assert.deepEqual([...seen[0].init.headers.keys()].sort(), ['authorization', 'content-type']);
+  assert.equal(new TextDecoder().decode(seen[0].init.body), '{"a":1}');
+  assert.equal((await relay(new Request(`${at}/api/v1/keys`, { headers: { 'x-zhengze-relay': SECRET } }), SECRET, async () => { throw new Error('x'); })).status, 504);
+  // 别的网址不带口令；没有中转的直连
+  let h: any = null; await grFetch({ url: at, secret: SECRET }, async (u, i) => { h = [u, i]; return new Response(''); })('https://www.greatrouter.com.evil.example/', { headers: {} });
+  assert.deepEqual(h, ['https://www.greatrouter.com.evil.example/', { headers: {} }]);
+  // 公网入口认得这条路，不转给 NAS
+  let nas = 0; const env = { PROXY_SECRET: SECRET, ZHENGZE: { fetch: async () => { nas++; return new Response(''); } } };
+  assert.equal((await proxy.fetch(new Request(`${at}/api/v1/keys`), env)).status, 404); assert.equal(nas, 0);
+  const base = { ZHENGZE_DB_URL: 'postgres://x', SESSION_SECRET: 's' } as any;
+  assert.deepEqual((loadConfig({ ...base, PROXY_SECRET: SECRET }).env as any).GR_RELAY, { url: `https://clain-finance.pages.dev${RELAY}`, secret: SECRET });
+  assert.equal((loadConfig(base).env as any).GR_RELAY, undefined); assert.equal((loadConfig({ ...base, PROXY_SECRET: SECRET, GR_RELAY: 'off' }).env as any).GR_RELAY, undefined);
 });
 await t('内网：按名单', () => {
   const o = { proxySecret: SECRET, lanOrigins: ['http://10.0.0.5:8787'] };
