@@ -430,6 +430,7 @@ export const RPC: Record<string, [string, string][]> = {
   // 待中心负责人决定的事项（0713）：同意，或退回并写理由；每一类都从这里办
   decide_center: [['id', 'uuid'], ['accept', 'boolean'], ['note', 'text']],
   // 退组前的 1v1；预算调整的经费来源核对（0715）
+  decide_without_talk: [['id', 'uuid'], ['note', 'text']],   // 不谈 1v1，写明理由直接同意（0812）
   log_center_talk: [['id', 'uuid'], ['on', 'date'], ['note', 'text']],
   check_fixed_change: [['id', 'uuid'], ['ok', 'boolean'], ['source', 'text'], ['note', 'text']],
   propose_project_end: [['project', 'uuid'], ['kind', 'text'], ['reason', 'text']],
@@ -1923,7 +1924,7 @@ export const GONE_ACTIONS: Record<string, string> = { save_personal_snapshot: PE
   special_biweekly: '双周表已经取消，不用再特批',
   person_leave: '办离开先登记：register_leave（人事登记）或 request_leave（本人提出），中心负责人用 decide_center 确认' };
 // 这些动作的参数名写错时明说，不当成没填
-const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'unit_adjust', 'report_rule_set', 'person_education_save', 'person_education_remove', 'person_contract_save', 'person_contract_remove', 'person_record_edit', 'person_span_set', 'people_edit', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'candidate_fill', 'candidate_invite', 'candidate_hold', 'candidates_drop', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center']);
+const PEOPLE_ACTIONS = new Set(['confirm_person', 'link_person', 'ignore_person', 'unignore_person', 'set_person_offroll', 'set_person_away', 'restore_person', 'confirm_onboard', 'drop_onboard', 'request_leave', 'register_leave', 'hr_cancel_exit', 'propose_removal', 'arrange_members', 'move_member', 'save_person_record', 'unit_adjust', 'report_rule_set', 'person_education_save', 'person_education_remove', 'person_contract_save', 'person_contract_remove', 'person_record_edit', 'person_span_set', 'people_edit', 'person_school_set', 'person_mode_set', 'person_term_set', 'person_span_fix', 'person_register', 'save_candidate', 'candidate_fill', 'candidate_invite', 'candidate_hold', 'candidates_drop', 'submit_candidate', 'check_candidate_person', 'set_candidate_status', 'withdraw_admission', 'decide_center', 'decide_without_talk']);
 // 合同和发放办法：只在网页上看，不经 MCP
 const WEB_ONLY = new Set(['person_private']);
 const PEOPLE_READS = new Set(['people_list', 'person_card', 'person_day', 'person_activity', 'candidate_list', 'candidate_card', 'people_actions']);

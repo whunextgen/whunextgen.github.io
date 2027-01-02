@@ -25,7 +25,7 @@ import { type Act, ActHost, Button, Empty, type Fact, Facts, Loading, type MenuA
 export interface Decision { id: string; seq: number; kind: string; kind_label: string; ref_id: string; ref_year: number | null; title: string; body: string; proposer_name: string | null; mine: boolean;
   status: 'open' | 'approved' | 'returned' | 'withdrawn'; note: string | null; decided_by_name: string | null; decided_at: string | null; created_at: string;
   from_motion: string | null; from_motion_seq: number | null; ready: boolean; can_decide: boolean; ref_link: string | null;
-  needs_talk: boolean; talk_on: string | null; talk_note: string | null; can_check: boolean; fund_check: { by: string | null; at: string; source: string; note: string | null; self: boolean } | null }
+  needs_talk: boolean; talk_on: string | null; talk_note: string | null; talk_waived: string | null; can_check: boolean; fund_check: { by: string | null; at: string; source: string; note: string | null; self: boolean } | null }
 interface Special { id: string; seq: number; kind: 'tier' | 'biweekly'; project_code: string; project_name: string; owner_name: string | null; year: number | null; period: string | null;
   tier_name: string | null; tier_amount: string | null; reason: string; approved_by_name: string | null; approved_at: string }
 type Seg = 'check' | 'todo' | 'done' | 'mine' | 'special' | 'history';
@@ -65,6 +65,9 @@ export const decideActs = (d: { id: string; title: string; kind?: string; needs_
 const talkAct = (d: Decision): Act => ({ title: t('登记 1v1'), submitLabel: t('登记'), hint: t('退组前和本人谈一次。纪要只有你和本人看得到。'),
   fields: [{ name: 'on', label: t('日期'), type: 'date', value: today() }, { name: 'note', label: t('纪要'), type: 'area', required: false }],
   run: (v) => rpc('log_center_talk', { id: d.id, on: v.on, note: v.note || null }) });
+// 不谈 1v1：写明理由，当场同意（0812）
+const waiveAct = (d: Decision): Act => ({ title: t('不谈 1v1，直接同意：{0}', { 0: d.title }), submitLabel: t('同意'), danger: true, hint: effectOf(d),
+  fields: [{ name: 'note', label: t('不谈的理由（本人和提出人看得到）'), type: 'area' }], run: (v) => rpc('decide_without_talk', { id: d.id, note: v.note }) });
 
 // 研究单元申请的附件（0787）
 function UnitDecideFiles({ id }: { id: string }) {
@@ -116,7 +119,8 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
   const reg = cur?.kind === 'arr_register' && cur.can_decide && cur.status === 'open' ? regs?.find((r) => r.id === cur.ref_id) : undefined, stuck = blocked(reg);   // 不能通过的投稿申请：主操作换成私信提醒
   const talk = !!cur && !cur.can_check && cur.needs_talk && !cur.talk_on;
   const buttons = pair && <div className="flex items-center gap-2">
-    {cur?.kind === 'arr_register' && mobile ? <MenuButton label={t('不通过')} acts={[{ label: t('换会'), onClick: () => setAct({ a: arrMoveAct(cur!.ref_id, cur!.title), next: true }) }, { label: t('退回'), onClick: () => setAct({ a: pair[1], next: true }) }]} /> : <><Button className="glass" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
+    {talk && mobile ? <MenuButton label={t('不登记')} acts={[{ label: t('不谈直接同意'), onClick: () => setAct({ a: waiveAct(cur!), next: true }) }, { label: t('退回'), onClick: () => setAct({ a: pair[1], next: true }) }]} /> : cur?.kind === 'arr_register' && mobile ? <MenuButton label={t('不通过')} acts={[{ label: t('换会'), onClick: () => setAct({ a: arrMoveAct(cur!.ref_id, cur!.title), next: true }) }, { label: t('退回'), onClick: () => setAct({ a: pair[1], next: true }) }]} /> : <><Button className="glass" onClick={() => setAct({ a: pair[1], next: true })}>{t('退回')}</Button>
+    {talk && <Button className="glass" onClick={() => setAct({ a: waiveAct(cur!), next: true })}>{t('不谈直接同意')}</Button>}
     {cur?.kind === 'arr_register' && <Button className="glass" onClick={() => setAct({ a: arrMoveAct(cur.ref_id, cur.title), next: true })}>{t('换会')}</Button>}</>}
     {stuck ? <BlockedButtons r={reg!} m={reminds.find((m) => m.reg_id === reg!.id)} glass only={mobile ? 'remind' : undefined} onAct={(a) => setAct({ a, stay: true })} /> : <Button main onClick={() => setAct({ a: pair[0], next: !talk })}>{talk ? pair[0].title : pair[0].submitLabel}</Button>}</div>;
   const form = (a: Act) => setAct({ a });
@@ -148,7 +152,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
       fields: [{ name: 'p', label: t('研究单元或课题'), options: [...data.targets].sort((a, b) => a.code.localeCompare(b.code)).map((x): [string, string] => [x.id, `${x.code} ${x.name}${x.owner_name ? t('（{0}）', { 0: x.owner_name }) : ''}`]) },
         { name: 'k', label: t('类别'), options: [['close', t('结项：工作完成')], ['end', t('终止：不再继续')]] }, { name: 'r', label: t('理由'), type: 'area' }],
       run: (v) => rpc('propose_project_end', { project: v.p, kind: v.k, reason: v.r }) }) },
-    { label: t('建议退组'), onClick: () => form({ title: t('建议退组'), submitLabel: t('提交'), danger: true, hint: t('由中心负责人决定。中心负责人先和本人谈一次 1v1，同意即办理离开。'),
+    { label: t('建议退组'), onClick: () => form({ title: t('建议退组'), submitLabel: t('提交'), danger: true, hint: t('由中心负责人决定。中心负责人先和本人谈一次 1v1，不谈的写明理由；同意即办理离开。'),
       fields: [{ name: 'p', label: t('成员'), options: [...data.persons].sort((a, b) => a.name.localeCompare(b.name, 'zh')).map((x): [string, string] => [x.id, t('{name}（{rank_label}）', { name: x.name, rank_label: x.rank_label })]) }, { name: 'r', label: t('依据'), type: 'area' }],
       run: (v) => rpc('propose_removal', { person: v.p, reason: v.r }) }) }];
 
@@ -184,7 +188,7 @@ export function NativeDecide({ me, arg }: { me: Me; arg: string }) {
     return [[t('类别'), x.kind_label], [t('提交人'), x.proposer_name ?? t('正则')], [t('提交日期'), day(x.created_at)], [t('状态'), wait(x)],
       [t('原核定数'), f && money(f.amount_from)], [t('新核定数'), f && money(f.amount_to)], [t('差额'), f && (even ? t('合计不变，只换季度') : diff > 0 ? t('增加 {0}', { 0: money(diff) }) : t('减少 {0}', { 0: money(-diff) }))],
       [t('经费来源'), c ? c.source : f && x.status === 'open' && t('财务还没有核对')], [t('核对'), c && [c.self ? t('{0}（本人提交，中心只有一位财务）', { 0: c.by ?? '' }) : c.by, bjAt(c.at)].join(' · ')], [t('核对说明'), c?.note],
-      [t('1v1'), x.needs_talk && director && (x.talk_on ? t('{0} 已谈', { 0: day(x.talk_on) }) : x.status === 'open' && t('还没有谈，登记后才能同意'))], [t('纪要'), x.talk_note],
+      [t('1v1'), x.needs_talk && director && (x.talk_on ? t('{0} 已谈', { 0: day(x.talk_on) }) : x.status === 'open' ? t('还没有谈。登记后再同意，或写明理由直接同意') : x.talk_waived && t('没有谈，理由见说明'))], [t('纪要'), x.talk_note],
       [t('决定'), x.decided_at && [x.decided_by_name, day(x.decided_at)].filter(Boolean).join(' · ')], [t('说明'), x.note],
       // 对应的页面：只列右边没有的内容
       [t('相关页面'), x.kind === 'tier' && x.can_decide ? to(yearHref(x.ref_year, '03'), t('改定其他档次'))

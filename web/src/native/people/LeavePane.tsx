@@ -23,7 +23,7 @@ const line = 'flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b bord
 // 生效之前等谁、哪天办；生效之后不再写，看「还没收的」还差几样
 function next(x: Leave, talkDone: boolean): string {
   if (x.state === 'draft') return t('已提出，等秘书登记。');
-  if (x.state === 'pending') return x.kind === 'voluntary' ? t('等中心负责人确认。本人提出的，不需要 1v1。') : talkDone ? t('等中心负责人决定。') : t('等中心负责人和本人谈一次 1v1 后决定。');
+  if (x.state === 'pending') return x.kind === 'voluntary' ? t('等中心负责人确认。本人提出的，不需要 1v1。') : talkDone ? t('等中心负责人决定。') : t('等中心负责人决定，一般先和本人谈一次 1v1。');
   return t('已同意，{0} 自动办理。交接可以先办。', { 0: day(x.on) });
 }
 

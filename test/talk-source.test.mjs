@@ -115,4 +115,18 @@ await no(/先和本人谈一次 1v1/, D, 'select decide_center($1,true)', [td.id
 await as(D, "select log_center_talk($1,app_today(),'虚构纪要乙')", [td.id]); await as(D, 'select decide_center($1,true)', [td.id]); eq([await alive(B), (await one('select status from term_review where id=$1', [t1])).status], ['left', 'done']);
 const t2 = await rev(E, 'improve', '虚构目标'), te = await dec('term_review', t2); eq((await view(D, te.id)).needs_talk, false, '需改进的不要 1v1');
 await as(E, "select defend_term_review($1,'虚构申辩')", [t2]); await as(D, 'select decide_center($1,true)', [te.id]); eq([await alive(E), (await one('select status from term_review where id=$1', [t2])).status], ['active', 'done'], '其他结论不变');
+
+// ---------- 五、不谈直接同意（0812） ----------
+const F = await user('虚构成员戊'), G = await user('虚构成员己'), H = await user('虚构成员庚');
+const r5 = await rm(F);
+await no(/中心负责人决定/, RS, "select decide_without_talk($1,'虚构理由')", [r5.id]); await no(/写明不谈/, D, "select decide_without_talk($1,'  ')", [r5.id]); await no(/不超过 400/, D, 'select decide_without_talk($1,$2)', [r5.id, '虚'.repeat(401)]);
+await no(/先和本人谈一次 1v1/, D, "select decide_center($1,true,'虚构说明')", [r5.id]); eq(await alive(F), 'active', '只写说明不算免谈');
+await no(/不需要 1v1/, D, "select decide_without_talk($1,'虚构理由')", [await quiet(async () => (await one("insert into center_decision(kind,ref_id,title,body) values('proposal',gen_random_uuid(),'虚构提案二','虚构') returning id")).id)]);
+const dm = (await one('select count(*)::int c from dmeet')).c;
+await as(D, "select decide_without_talk($1,'虚构理由甲')", [r5.id]); eq(await alive(F), 'left');
+eq((await one('select count(*)::int c from dmeet')).c, dm, '不产生面谈记录');
+const w = await view(D, r5.id); eq([w.status, w.note, w.talk_waived, w.talk_on], ['approved', '虚构理由甲', '虚构理由甲', null]); eq((await view(RS, r5.id)).talk_waived, null);
+await no(/已办结/, D, "select decide_without_talk($1,'虚构理由')", [r5.id]);
+const r6 = await rm(G); await as(D, 'select log_center_talk($1,app_today())', [r6.id]); await no(/已经有一次/, D, "select decide_without_talk($1,'虚构理由')", [r6.id]); await as(D, "select decide_center($1,false,'虚构：不同意')", [r6.id]);
+const t3 = await rev(H, 'leave'), tg = await dec('term_review', t3); await as(D, "select decide_without_talk($1,'虚构理由乙')", [tg.id]); eq([await alive(H), (await one('select status from term_review where id=$1', [t3])).status], ['left', 'done'], '学期考核一样办');
 console.log(`talk-source: ${n} passed`); process.exit(0);
