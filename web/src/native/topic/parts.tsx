@@ -17,7 +17,7 @@ export function FundSummary({ year, run, budget, used, actual, cap, empty }: { y
   const committed = Math.max(used - actual, 0), avail = budget - used;
   const cells: [string, ReactNode, string?][] = [
     [year ? t('{0} 年度预算', { 0: year }) : t('年度预算'), budget > 0 ? money(budget) : t('未填报')],
-    [t('已用'), run ? money(used) : '—', run ? t('含已承诺 {0}', { 0: money(committed) }) : t('下达后开始执行')],
+    [t('已用'), run ? money(used) : '—', run ? t('含已承诺 {0}', { 0: money(committed) }) : t('核算完成后开始支出')],
     [t('可用'), run ? money(avail) : '—', cap != null ? t('上限 {0}', { 0: money(cap) }) : undefined],
   ];
   return (

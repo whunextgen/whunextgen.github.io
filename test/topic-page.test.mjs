@@ -312,4 +312,19 @@ for (const v of new Set([...pj.matchAll(/:\s*\[\s*'([a-z_]+)'\s*[\],]/g)].map((m
 const en = readFileSync('web/src/i18n-en.ts', 'utf8');
 for (const l of ['概况', '预算', '支出', '研究单元', '成员', '立项', '选课题', '到年度预算', '到课题页办理', '申请延续', '申请提高上限', '复盘']) { assert.ok(en.includes(`\n  ${JSON.stringify(l)}:`), `英文词典里有「${l}」`); n++; }
 
+// 0813：年度评定完、本课题已提交但没核算完成：算力行就能兑，别的照旧没开始执行；驳回、没提交的没有按钮
+{
+  const COIN = '00000000-0000-0000-0000-0000000000c9', LX = '00000000-0000-0000-0000-0000000000f9';
+  const early = (b = {}, l = {}) => ({ ...BASE, budget_year: [year(2027, 'fixed')], budget_category: [...BASE.budget_category, { id: COIN, code: 'C9', name: '虚构算力', labor: false, sort: 9, active: true, coin: true }],
+    project_budget: [{ id: 'pb9', year: 2027, project_id: T1, status: 'submitted', return_note: null, submitted_at: '2026-12-20', submitted_by_name: '虚构课题负责人', issued_at: null, ...b }],
+    line_exec: [line(LX, 2027, T1, 30000, 5000, 5000, { category_id: COIN, ...l }), line(L2, 2027, T1, 1000, 0, 0)], budget_line: [line(LX, 2027, T1, 30000, 0, 0, { category_id: COIN })],
+    coin_quarter: [{ q_start: '2026-11-01', total: '50000', rate: '1', api_rate: '1', gpu_price: '1', exchanged: '9500', current: true }] });
+  const see = (f, tab = 'budget') => { FIX = f; const h = topic(ME.课题负责人, T1, tab, '2027'); FIX = BASE; return h; };
+  const h = see(early());
+  assert.ok(h.includes('data-early') && h.includes('兑换名义币') && h.includes('25,000.00') && !h.includes('>发奖金<'), '没核算完成：算力行能兑，写剩余'); n++;
+  const o = see(early(), 'overview');
+  assert.ok(o.includes('兑币') && !o.includes('发奖金'), '概况：有兑币，发奖金照旧要等核算完成'); n++;
+  assert.ok(!see(early({}, { rejected_at: '2026-12-21', reject_note: '虚构' })).includes('data-early'), '驳回的行没有兑换'); n++;
+  assert.ok(!see(early({ status: 'draft' })).includes('data-early'), '没提交的没有兑换'); n++;
+}
 console.log(`topic-page：${n} 项断言全部通过`);

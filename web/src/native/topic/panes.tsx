@@ -87,6 +87,8 @@ export function BudgetPane(p: BudgetProps) {
         <Group>{rejected.map((l) => { const pa = adj(l).find((a) => a.status === 'pending'), ra = adj(l).find((a) => a.status === 'returned');
           return <ListRow key={l.id} title={l.purpose} sub={[cat.get(l.category_id), `${t('核定数')} ${money(l.fixed)}`, l.reject_note, l.rejected_by_name, day(l.rejected_at), pa ? (num(pa.amount) > 0 ? t('改为 {0} · {1} · 核定数 {2}', { 0: pa.category_name, 1: pa.purpose, 2: money(pa.amount) }) : t('撤掉这一行（核定数 0）')) : ra && t('上次调整已退回：{0}', { 0: ra.decide_note ?? '' })].filter(Boolean).join(' · ')} value={pa ? t('调整待审') : undefined}>
             {!pa && y.stage === 'fixed' && canAdjust(l) && <Button size="sm" onClick={() => setAct(adjustAct(l))}>{t('调整')}</Button>}</ListRow>; })}</Group></div>}
+      {!run && rows.some(p.canX) && <div className="mb-3" data-early="1"><p className="mb-2 px-1 text-sub text-muted-foreground">{t('算力预算提交后就能兑换名义币，不用等核算完成。')}</p>
+        <Group>{rows.filter(p.canX).map((l) => <ListRow key={l.id} title={l.purpose} sub={[cat.get(l.category_id), t('核定 {0}', { 0: money(l.fixed) })].filter(Boolean).join(' · ')} value={t('剩 {0}', { 0: money(rest(l)) })}>{xBtn(l)}</ListRow>)}</Group></div>}
       {run && rows.length > 0 ? <DataTable label={t('预算行')} rows={rows} id={(l) => l.id} cols={[
           { key: 'p', label: t('用途'), main: true, cell: (l) => <>{l.purpose}<span className="block text-small text-muted-foreground">{cat.get(l.category_id) ?? '—'}</span>{xBtn(l) && <span className="mt-2 block">{xBtn(l)}</span>}</>, sort: (l) => l.purpose },
           { key: 'f', label: t('核定数'), right: true, cell: (l) => <>{money(l.fixed)}{p.shiftNet(l.id) !== 0 && <span className="block text-small">{t('调剂 {0}', { 0: signed(p.shiftNet(l.id)) })}</span>}</>, sort: (l) => num(l.fixed) },
@@ -96,7 +98,7 @@ export function BudgetPane(p: BudgetProps) {
         ]} phoneRow={(l) => <ListRow className="border-0" title={l.purpose} value={<span className={rest(l) < 0 ? 'text-bad' : undefined}>{t('剩 {0}', { 0: money(rest(l)) })}</span>} sub={<>{[cat.get(l.category_id), t('核定 {0}', { 0: money(l.fixed) }), p.shiftNet(l.id) !== 0 && t('调剂 {0}', { 0: signed(p.shiftNet(l.id)) }), t('已承诺 {0}', { 0: money(committed(l)) }), t('已入账 {0}', { 0: money(l.actual) })].filter(Boolean).join(' · ')}{staff && cards(l).length > 0 && cardText(l)}</>}>{xBtn(l)}</ListRow>} />
         : !r.mine && draft.length > 0 ? <DataTable label={t('预算行')} rows={draft} id={(l) => l.id} cols={[{ key: 'p', label: t('用途'), main: true, cell: (l) => <>{l.purpose}<span className="block text-small text-muted-foreground">{cat.get(l.category_id) ?? '—'}</span></>, sort: (l) => l.purpose }, { key: 'w', label: t('口径'), cell: word }, { key: 'a', label: t('金额'), right: true, cell: (l) => money(best(l)), sort: best }]}
             phone={(l) => ({ title: l.purpose, sub: `${cat.get(l.category_id) ?? '—'} · ${word(l)}`, value: money(best(l)) })} />
-          : <p className="px-1 text-sub text-muted-foreground">{r.mine && !run ? t('明细在下面填写和提交，下达后这里按行显示执行。') : t('本年度课题自身没有预算行。')}</p>}
+          : <p className="px-1 text-sub text-muted-foreground">{r.mine && !run ? t('明细在下面填写和提交，核算完成后这里按行显示执行。') : t('本年度课题自身没有预算行。')}</p>}
     </section>
 
     {y.stage === 'fixed' && r.mine && <TopicChange r={r} year={year} rows={rows} cats={data.cats} setAct={setAct} onDone={reload} />}

@@ -124,7 +124,9 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
   const cqLeft = cq ? num(cq.total) - num(cq.exchanged) : 0;
   const coinUnits = kids.filter((k) => k.active && !data.tags.some((tv) => tv.id === k.id && tv.proposed));
   const myX = data.cxs.filter((x) => x.topic_id === r.id || x.unit_id === r.id).sort((a, b) => b.at.localeCompare(a.at));
-  const canX = (l: LineExec) => r.mine && !isPublic && run && !!y && y.stage !== 'closed' && (!cq || y.year === qFY(cq.q_start)) && coinCats.has(l.category_id) && num(l.fixed) - num(l.used) > 0 && coinUnits.length > 0;
+  // 提交即可兑，不等核算完成（0813）；驳回、暂停的行不能再兑
+  const submitted = (y?.stage === 'fixed' || y?.stage === 'issued') && data.budgets.some((b) => b.project_id === r.id && b.year === y.year && b.status === 'submitted');
+  const canX = (l: LineExec) => r.mine && !isPublic && submitted && !!y && !l.rejected_at && !l.school_hold && (!cq || y.year === qFY(cq.q_start)) && coinCats.has(l.category_id) && num(l.fixed) - num(l.used) > 0 && coinUnits.length > 0;
   const xAct = (l: LineExec): Act => ({ title: t('兑换名义币：{purpose}', { purpose: l.purpose }), submitLabel: t('兑换'),
     hint: !cq ? t('本季度的兑换总额和比例尚未公布，请等财务岗公布。')
       : t('本季度是 {0}，兑的是 {1} 年度预算。1 元预算兑 {2} 名义币，全中心还可兑 {3}，兑满即止。这一行还可兑 {4}。兑得的名义币记入所选研究单元的账上，由研究单元负责人换 API 额度或 GPU 卡时；只能单向兑换，不能兑回预算。', { 0: qLabel(cq.q_start), 1: qFY(cq.q_start), 2: num(cq.rate), 3: money(cqLeft), 4: money(num(l.fixed) - num(l.used)) }),
@@ -148,11 +150,13 @@ export function NativeTopic({ me, id: idArg, tab: tabArg, start }: { me: Me; id:
 
   // ---------- 概况 ----------
   // 手机上概况就是第一屏：经费在目录上面，其余在目录下面，不另占一行
-  const acts = (tbOwner && run) || (r.mine && r.active && !isPublic && !proposed) ? <>
-    {tbOwner && run && <><Button onClick={() => toBudget('sec-budget')}>{t('兑币')}</Button><Button onClick={() => toBudget('sec-labor')}>{t('发奖金')}</Button></>}
+  const early = !run && rows.some(canX);
+  const acts = (tbOwner && (run || early)) || (r.mine && r.active && !isPublic && !proposed) ? <>
+    {tbOwner && (run || early) && <Button onClick={() => toBudget('sec-budget')}>{t('兑币')}</Button>}
+    {tbOwner && run && <Button onClick={() => toBudget('sec-labor')}>{t('发奖金')}</Button>}
     {r.mine && r.active && !isPublic && !proposed && <Button onClick={() => setAct(renameAct())}>{t('修改名称')}</Button>}</> : undefined;
   const fund = <FundSummary year={y?.year ?? null} run={run} budget={own.n || kt.length ? all.budget : 0} used={all.used} actual={all.actual} cap={cap ? num(cap.amount) : undefined}
-    empty={!y ? t('暂无已启动的年度预算。') : t('预算下达后显示执行情况。')} />;
+    empty={!y ? t('暂无已启动的年度预算。') : t('核算完成后显示执行情况。')} />;
   const rest = <>
     <Facts className="mt-3" rows={[
       [t('负责人'), r.owner_name ?? '—'], [t('编号'), `${r.code} · ${un}${chips ? ` · ${chips}` : ''}`], [t('人数'), hosts && t('直属 {0} 人 · 连同单元 {1} 人', { 0: r.direct_members, 1: r.members })],
