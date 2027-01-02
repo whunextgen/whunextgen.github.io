@@ -9,7 +9,7 @@ import { aldineSync } from './aldine-sync.ts';
 import { AldineBearer, AldineNotConnected, CONNECT_CALLBACK, CONNECT_COOKIE, CONNECT_TTL, ConnectRefused, aldineRevokePending, aldineTokenFor, connectFinish, connectStart, type ConnDeps } from './aldine-connect.ts';
 import { ALDINE_HINT, ALDINE_OFF, ALDINE_READ_TOOLS, ALDINE_TOOLS, ALDINE_TOOL_NAMES, ALDINE_TOTAL_MS, callAldineTool, errorCode, notConnected, resultFailed, type ToolResult } from './aldine-tools.ts';
 import { aldineWatch } from './aldine-watch.ts';
-import { GR_CALLBACK, GR_COOKIE, GR_TTL, GrRefused, apiSync, grDisconnect, grFinish, grStart, type ApiDeps } from './api-sync.ts';
+import { GR_CALLBACK, GR_COOKIE, GR_TTL, GrRefused, apiSync, grDisconnect, grFinish, grStart, grFetch, type ApiDeps } from './api-sync.ts';
 import { OFFICE_FN, officeAround, officeRead, officeWatch, officeWrite, type OfficeDeps } from './office.ts';
 import { unitDrafts, type DraftDeps } from './unit-draft.ts';
 import { withAldineAliases, AldineTimeout, COMPILE_MAX_MS, PDF_FETCH_MS, aldineProjectPath, authorsSince, compileOutcome, periodChanges, periodStartAt, previousVersion, safeOutputUrl,
@@ -40,6 +40,7 @@ export interface Env {
   APP_ORIGIN?: string;                        // 前端地址；不设时前端与接口同源（页面由本 Worker 的静态资源提供）
   HR_PRIVATE_KEY?: string;                   // 独立32字节base64密钥，私密资料/PDF；不得随代码提交
   FEISHU_GRANT_SCOPES?: string;               // 中心负责人授权的权限名（空格分隔）；不设用代码里的 GRANT_SCOPES
+  GR_RELAY?: { url: string; secret: string };   // NAS 连不上 GreatRouter，经公网入口的转发 Worker 去（nas-proxy.ts 的 relay）；没有就直连
   VAULT_KEY?: string;                         // 加密密钥与账号用的口令；丢了，库里存的密钥就解不开
   FEISHU_NOTIFY?: string;                     // 设为 on 才真正发飞书通知；不设时消息只在数据库里排队，过 24 小时作废
   ASSIST_CHAT_ID?: string;                    // 协助群。队列里对象为 assist 的通知（GitHub 事件）发到这个群
@@ -4113,7 +4114,7 @@ const connDeps = (run: Run, svc: Fetcher, vault: string, now?: () => number, lat
   ({ run, svc, site: SITE, seal: (o, p) => seal(vault, o, p), unseal: (o, c) => unseal(vault, o, c), now, later });
 // 研究单元 key 的平台（0807）
 export const apiDeps = (env: Env, later?: ApiDeps['later']): ApiDeps =>
-  ({ run: pgRun(env), site: SITE, fetch: (url, init) => fetch(url, init), seal: (o, p) => seal(env.VAULT_KEY!, o, p), unseal: (o, c) => unseal(env.VAULT_KEY!, o, c), later });
+  ({ run: pgRun(env), site: SITE, fetch: grFetch(env.GR_RELAY), seal: (o, p) => seal(env.VAULT_KEY!, o, p), unseal: (o, c) => unseal(env.VAULT_KEY!, o, c), later });
 // 结果原样交给调用方（含 Aldine 的 isError、structuredContent），不再包一层
 class RawResult { result: ToolResult; constructor(result: ToolResult) { this.result = result; } }
 async function aldineTool(run: Run, who: TokenWho, name: string, a: Record<string, any>, ext: McpExt): Promise<RawResult> {
